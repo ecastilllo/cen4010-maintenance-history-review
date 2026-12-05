@@ -115,9 +115,10 @@ input,select,textarea{background:var(--surface);border:1px solid var(--line);bor
   <button class="btn sm theme" id="themeBtn" type="button">Theme</button>
   <nav class="tabs" id="tabs" aria-label="Sections"></nav>
 </div></div>
-<main class="wrap" id="app"><div class="empty">Loading.</div></main>
+<main class="wrap" id="app"><div class="empty">Loading…</div></main>
 <div id="modalRoot"></div>
 
+<script src="intake.js"></script>
 <script>
 (function(){
 "use strict";
@@ -130,7 +131,7 @@ const ISSUE_TYPES=["Sensor / instrument","Controls / software","Leak","Power / e
 let eqDetail=null,eqOpen=new Set();
 const MACHINES=[{name:"Pilot Line A",pfx:"SB"},{name:"Pilot Line B",pfx:"FH"},{name:"Pilot Line C",pfx:"LB"}];
 const STATUSES=["OVERDUE","DUE SOON","UPCOMING","OK","NO DATA"];
-const TABS=[["dashboard","Dashboard"],["calendar","Calendar"],["equipment","Equipment"],["pilot","Pilot Machines"],["service","Service Log"],["vendors","Vendors"],["issues","Issues"],["settings","Settings & Export"]];
+const TABS=[["dashboard","Dashboard"],["calendar","Calendar"],["equipment","Equipment"],["pilot","Pilot Machines"],["service","Service Log"],["vendors","Vendors"],["issues","Issues"],["intake","AI Intake"],["settings","Settings & Export"]];
 const COLS=["equipment","pms","services","contractors","issues","contacts"];
 const CTYPES=["Vendor / Contractor","Site Internal","Emergency","Other"];
 const S={equipment:[],pms:[],services:[],contractors:[],issues:[],contacts:[],settings:{warn1:30,warn2:60}};
@@ -346,11 +347,11 @@ function dataCard(){
   <div class="muted">Everything entered here lives in one plain data file (tracker-data.json). It works without Claude or any account. Keep it, and the backups, with the building records.</div>
   <div>${fileLine} Last saved: ${esc(fmtT(m.lastSaved))}.</div>
   ${s.err?`<div class="err" role="alert">${esc(s.err)}</div>`:""}
-  ${Store.hasFS?`<div class="row">${s.file==="needs"?'<button class="btn primary" data-a="reconnect">Reconnect data file</button>':""}<button class="btn ${s.file==="ok"?"":"primary"}" data-a="saveAs">Save data file as.</button><button class="btn" data-a="openFile">Open existing data file</button></div>`:""}
+  ${Store.hasFS?`<div class="row">${s.file==="needs"?'<button class="btn primary" data-a="reconnect">Reconnect data file</button>':""}<button class="btn ${s.file==="ok"?"":"primary"}" data-a="saveAs">Save data file as…</button><button class="btn" data-a="openFile">Open existing data file</button></div>`:""}
   <h3 style="margin:10px 0 0">Backups</h3>
   <div>Last backup: <b>${esc(fmtT(m.lastBackup))}</b>${dsb!=null&&dsb>30?' <span class="err">(over 30 days ago)</span>':""}</div>
   ${dirs||'<div class="muted">No backup folders yet. Add one (for example the Aston Facility info folder on the S: drive) and back up to it whenever you like. You can add as many as you want.</div>'}
-  <div class="row">${Store.hasFS?'<button class="btn" data-a="addDir">Add backup folder.</button>':""}${s.dirs.length>1?'<button class="btn primary" data-a="backupAll">Back up to all folders</button>':""}<button class="btn" data-a="dlCopy">Download a copy</button></div></section>`;
+  <div class="row">${Store.hasFS?'<button class="btn" data-a="addDir">Add backup folder…</button>':""}${s.dirs.length>1?'<button class="btn primary" data-a="backupAll">Back up to all folders</button>':""}<button class="btn" data-a="dlCopy">Download a copy</button></div></section>`;
 }
 function bannerHtml(){
   const s=Store.st;let m="";
@@ -531,7 +532,7 @@ function eqOverview(cat){
 }
 
 const eqIssues=id=>S.issues.filter(x=>x.trackingId===id);
-const clip=(t,n)=>{t=String(t||"");return t.length>n?t.slice(0,n-1)+".":t};
+const clip=(t,n)=>{t=String(t||"");return t.length>n?t.slice(0,n-1)+"…":t};
 function eqGroups(list){
   const g={};list.forEach(x=>{const k=x.type||"Untagged";(g[k]=g[k]||[]).push(x)});
   return Object.entries(g).map(([k,a])=>({k,a:a.sort(byDesc(x=>x.dateReported||"")),n:a.length})).sort((a,b)=>b.n-a.n||(a.k<b.k?-1:1));
@@ -540,17 +541,17 @@ function issLine(x){return`<div class="it"><b>${fmtS(x.dateReported)}</b> ${esc(
 function eqDetailHTML(i){
   const iss=eqIssues(i.id).sort(byDesc(x=>x.dateReported||"")),open=iss.filter(x=>x.status!=="Closed");
   const sched=`<div class="r"><span>${esc(i.raw.task||"Scheduled service")}${i.raw.vendor?`<div class="muted">${esc(i.raw.vendor)}</div>`:""}</span><span>${pill(i.st)} ${i.next?fmt(i.next)+" ("+(i.days<0?-i.days+" d overdue":"in "+i.days+" d")+")":'<span class="muted">no date</span>'} <button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log service</button></span></div>`;
-  const todo=open.map(x=>`<div class="r"><span><b>${esc(clip(x.problem,100))}</b><div class="muted">${fmtS(x.dateReported)}${x.type?" � "+esc(x.type):""}${x.fixedBy?" � "+esc(x.fixedBy):""}</div></span><span class="row" style="flex-wrap:nowrap"><span class="pill i-${slug(x.status||"Open")}">${esc((x.status||"Open").toUpperCase())}</span><button class="btn sm" data-a="editIssue" data-v="${esc(x._id)}">Edit</button><button class="btn sm primary" data-a="closeIssue" data-v="${esc(x._id)}">Close</button></span></div>`).join("");
-  const gr=eqGroups(iss).map(g=>`<div class="g"><b>${esc(g.k)}</b> <span class="muted">${g.n} event${g.n===1?"":"s"} � last ${fmtS(g.a[0].dateReported)}</span>${g.n>=2?' <span class="pill s-DUE-SOON">RECURRING</span>':""}${g.a.map(issLine).join("")}</div>`).join("");
+  const todo=open.map(x=>`<div class="r"><span><b>${esc(clip(x.problem,100))}</b><div class="muted">${fmtS(x.dateReported)}${x.type?" · "+esc(x.type):""}${x.fixedBy?" · "+esc(x.fixedBy):""}</div></span><span class="row" style="flex-wrap:nowrap"><span class="pill i-${slug(x.status||"Open")}">${esc((x.status||"Open").toUpperCase())}</span><button class="btn sm" data-a="editIssue" data-v="${esc(x._id)}">Edit</button><button class="btn sm primary" data-a="closeIssue" data-v="${esc(x._id)}">Close</button></span></div>`).join("");
+  const gr=eqGroups(iss).map(g=>`<div class="g"><b>${esc(g.k)}</b> <span class="muted">${g.n} event${g.n===1?"":"s"} · last ${fmtS(g.a[0].dateReported)}</span>${g.n>=2?' <span class="pill s-DUE-SOON">RECURRING</span>':""}${g.a.map(issLine).join("")}</div>`).join("");
   const sv=svcFor(i.id).sort(byDesc(x=>x.date||"")).slice(0,5);
   return`<div class="eqd"><div><h4>WHAT NEEDS DOING</h4>${sched}${todo||'<div class="r muted">No open issues.</div>'}<div style="margin-top:8px"><button class="btn sm" data-a="eqAddIssue" data-v="${esc(i.id)}">Report an issue</button> <button class="btn sm" data-a="hist" data-v="${esc(i.id)}">Full service history</button></div></div>
-  <div><h4>PROBLEM HISTORY, GROUPED (${iss.length})</h4>${gr||'<div class="r muted">No issues recorded.</div>'}${sv.length?`<h4 style="margin-top:12px">RECENT SERVICES</h4>${sv.map(s=>`<div class="r"><span>${fmtS(s.date)} � ${esc(clip(s.service,70))}</span><span class="muted">${esc(s.vendor||s.performedBy||"")}</span></div>`).join("")}`:""}</div></div>`;
+  <div><h4>PROBLEM HISTORY, GROUPED (${iss.length})</h4>${gr||'<div class="r muted">No issues recorded.</div>'}${sv.length?`<h4 style="margin-top:12px">RECENT SERVICES</h4>${sv.map(s=>`<div class="r"><span>${fmtS(s.date)} · ${esc(clip(s.service,70))}</span><span class="muted">${esc(s.vendor||s.performedBy||"")}</span></div>`).join("")}`:""}</div></div>`;
 }
 function eqBoard(cat){
   const its=S.equipment.map(calcEq).filter(i=>i.cat===cat).sort((a,b)=>a.id<b.id?-1:1),cut=addDays(today(),-365);
   const rows=its.map(i=>{
     const iss=eqIssues(i.id),open=iss.filter(x=>x.status!=="Closed").length,y=iss.filter(x=>pd(x.dateReported)&&pd(x.dateReported)>=cut).length,x=eqOpen.has(i.id);
-    return`<tr><td class="mono">${esc(i.id)}</td><td><button class="rowlink" data-a="eqTog" data-v="${esc(i.id)}">${x?"?":"?"} ${esc(i.raw.name)}</button><div class="muted">${esc([i.raw.task,i.raw.location].filter(Boolean).join(" � "))}</div></td><td>${pill(i.st)}<div class="muted">${i.next?fmt(i.next)+(i.days!=null?" ("+(i.days<0?-i.days+" d over":i.days+" d")+")":""):"no date"}</div></td><td>${fmt(i.last)}</td><td class="num">${open?`<span class="pill s-OVERDUE">${open}</span>`:'<span class="muted">0</span>'}</td><td class="num">${y}</td><td class="num">${iss.length}</td><td class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log service</button><button class="btn sm" data-a="eqDet" data-v="${esc(i.id)}">Detail</button><button class="btn sm" data-a="editEq" data-v="${esc(i.id)}">Edit</button><button class="btn sm danger" data-a="delEq" data-v="${esc(i.id)}">Delete</button></td></tr>${x?`<tr class="xrow"><td></td><td colspan="7">${eqDetailHTML(i)}</td></tr>`:""}`}).join("");
+    return`<tr><td class="mono">${esc(i.id)}</td><td><button class="rowlink" data-a="eqTog" data-v="${esc(i.id)}">${x?"▾":"▸"} ${esc(i.raw.name)}</button><div class="muted">${esc([i.raw.task,i.raw.location].filter(Boolean).join(" · "))}</div></td><td>${pill(i.st)}<div class="muted">${i.next?fmt(i.next)+(i.days!=null?" ("+(i.days<0?-i.days+" d over":i.days+" d")+")":""):"no date"}</div></td><td>${fmt(i.last)}</td><td class="num">${open?`<span class="pill s-OVERDUE">${open}</span>`:'<span class="muted">0</span>'}</td><td class="num">${y}</td><td class="num">${iss.length}</td><td class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log service</button><button class="btn sm" data-a="eqDet" data-v="${esc(i.id)}">Detail</button><button class="btn sm" data-a="editEq" data-v="${esc(i.id)}">Edit</button><button class="btn sm danger" data-a="delEq" data-v="${esc(i.id)}">Delete</button></td></tr>${x?`<tr class="xrow"><td></td><td colspan="7">${eqDetailHTML(i)}</td></tr>`:""}`}).join("");
   return`<section class="card"><div class="row sp"><h2>System health board (${its.length})</h2><button class="btn primary" data-a="addEq">Add equipment</button></div><div class="muted">Click an equipment name to open its services and grouped problem history. Issues are linked by Tracking ID.</div>
   ${its.length?`<div class="scroll"><table><thead><tr><th>ID</th><th>Equipment</th><th>Next service</th><th>Last serviced</th><th class="num">Open issues</th><th class="num">12 mo</th><th class="num">All time</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">No items in this category.</div>'}</section>`;
 }
@@ -565,7 +566,7 @@ function eqPatterns(cat){
 function eqDetailPage(){
   const it=S.equipment.map(calcEq).find(i=>i.id===eqDetail);
   if(!it){eqDetail=null;return vEqTiles()}
-  return`<section class="card"><div class="row sp"><div><h2>${esc(it.raw.name)}</h2><div class="mono muted">${esc(it.id)} � ${esc(it.cat)}${it.raw.makeModel?" � "+esc(it.raw.makeModel):""}</div></div><button class="btn" data-a="eqDetBack">&larr; Back</button></div>${eqDetailHTML(it)}${it.raw.notes?`<h4 style="margin:10px 0 4px;font-size:12px;letter-spacing:.05em;color:var(--muted)">NOTES</h4><div>${esc(it.raw.notes)}</div>`:""}</section>`;
+  return`<section class="card"><div class="row sp"><div><h2>${esc(it.raw.name)}</h2><div class="mono muted">${esc(it.id)} · ${esc(it.cat)}${it.raw.makeModel?" · "+esc(it.raw.makeModel):""}</div></div><button class="btn" data-a="eqDetBack">&larr; Back</button></div>${eqDetailHTML(it)}${it.raw.notes?`<h4 style="margin:10px 0 4px;font-size:12px;letter-spacing:.05em;color:var(--muted)">NOTES</h4><div>${esc(it.raw.notes)}</div>`:""}</section>`;
 }
 
 function vEquipment(){
@@ -578,7 +579,7 @@ function vEquipment(){
   its.sort((a,b)=>a.id<b.id?-1:1);
   return(eqFilter.cat&&EQ_CATS.includes(eqFilter.cat)?eqOverview(eqFilter.cat):"")+`<section class="card"><div class="row sp"><h2>${eqFilter.cat?"Items":"All equipment"} (${its.length})</h2><span class="row">${eqFilter.cat?"":'<button class="btn" data-a="eqBack">&larr; All categories</button>'}<button class="btn primary" data-a="addEq">Add equipment</button></span></div>
   <div class="row filters"><input id="eqQ" type="search" placeholder="Search name, ID, location, vendor" value="${esc(eqFilter.q)}"><select id="eqC"><option value="">All categories</option>${EQ_CATS.map(c=>`<option${eqFilter.cat===c?" selected":""}>${esc(c)}</option>`).join("")}</select><select id="eqS"><option value="">All statuses</option>${STATUSES.map(c=>`<option${eqFilter.st===c?" selected":""}>${c}</option>`).join("")}</select></div>
-  ${its.length?`<div class="scroll"><table><thead><tr><th>ID</th><th>Equipment</th><th>Category</th><th>Status</th><th>Next due</th><th class="num">Days</th><th>Last serviced</th><th>Interval</th><th>Vendor</th><th></th></tr></thead><tbody>${its.map(i=>`<tr><td class="mono">${esc(i.id)}</td><td><b>${esc(i.raw.name)}</b><div class="muted">${esc([i.raw.task,i.raw.location].filter(Boolean).join(" � "))}</div></td><td>${esc(i.cat)}</td><td>${pill(i.st)}</td><td>${fmt(i.next)}</td><td class="num">${i.days==null?"":i.days}</td><td>${fmt(i.last)}</td><td class="num">${i.raw.intervalDays?esc(i.raw.intervalDays)+" d":""}</td><td>${esc(i.raw.vendor||"")}${vendorPhone(i.raw.vendor)?`<div class="mono muted">${esc(vendorPhone(i.raw.vendor))}</div>`:""}</td><td class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log service</button><button class="btn sm" data-a="hist" data-v="${esc(i.id)}">History</button><button class="btn sm" data-a="editEq" data-v="${esc(i.id)}">Edit</button><button class="btn sm danger" data-a="delEq" data-v="${esc(i.id)}">Delete</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No equipment matches. Use "Add equipment" to start the register.</div>`}</section>`;
+  ${its.length?`<div class="scroll"><table><thead><tr><th>ID</th><th>Equipment</th><th>Category</th><th>Status</th><th>Next due</th><th class="num">Days</th><th>Last serviced</th><th>Interval</th><th>Vendor</th><th></th></tr></thead><tbody>${its.map(i=>`<tr><td class="mono">${esc(i.id)}</td><td><b>${esc(i.raw.name)}</b><div class="muted">${esc([i.raw.task,i.raw.location].filter(Boolean).join(" · "))}</div></td><td>${esc(i.cat)}</td><td>${pill(i.st)}</td><td>${fmt(i.next)}</td><td class="num">${i.days==null?"":i.days}</td><td>${fmt(i.last)}</td><td class="num">${i.raw.intervalDays?esc(i.raw.intervalDays)+" d":""}</td><td>${esc(i.raw.vendor||"")}${vendorPhone(i.raw.vendor)?`<div class="mono muted">${esc(vendorPhone(i.raw.vendor))}</div>`:""}</td><td class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log service</button><button class="btn sm" data-a="hist" data-v="${esc(i.id)}">History</button><button class="btn sm" data-a="editEq" data-v="${esc(i.id)}">Edit</button><button class="btn sm danger" data-a="delEq" data-v="${esc(i.id)}">Delete</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No equipment matches. Use "Add equipment" to start the register.</div>`}</section>`;
 }
 function vPilot(){
   const m=MACHINES.find(x=>x.name===machine);
@@ -589,7 +590,7 @@ function vPilot(){
   ${its.length?`<div class="scroll"><table><thead><tr><th>PM ID</th><th>PM task</th><th>Status</th><th>Next due</th><th class="num">Days</th><th>Driven by</th><th class="num">Hrs left</th><th class="num">Current hrs</th><th>Last PM</th><th></th></tr></thead><tbody>${its.map(i=>`<tr><td class="mono">${esc(i.id)}</td><td><b>${esc(i.raw.task)}</b><div class="muted">${esc([i.raw.intervalHours?i.raw.intervalHours+" hrs":"",i.raw.intervalDays?i.raw.intervalDays+" d":""].filter(Boolean).join(" / "))}</div></td><td>${pill(i.st)}</td><td>${fmt(i.next)}</td><td class="num">${i.days==null?"":i.days}</td><td>${esc(i.by)}</td><td class="num">${i.rem==null?"":Math.round(i.rem).toLocaleString()}</td><td class="num">${i.raw.currentHours===""||i.raw.currentHours==null?"":Number(i.raw.currentHours).toLocaleString()}</td><td>${fmt(i.last)}</td><td class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log PM</button><button class="btn sm" data-a="hours" data-v="${esc(i.id)}">Update hours</button><button class="btn sm" data-a="hist" data-v="${esc(i.id)}">History</button><button class="btn sm" data-a="editPm" data-v="${esc(i.id)}">Edit</button><button class="btn sm danger" data-a="delPm" data-v="${esc(i.id)}">Delete</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No PM tasks yet for the ${esc(machine)}. Add the first task with its run-hour interval and calendar backstop.</div>`}</section>`;
 }
 function itemName(id){const i=allItems().find(x=>x.id===id);return i?i.name:"Unknown item"}
-function svcRow(s,extra){return`<tr><td>${fmtS(s.date)}</td><td class="mono">${esc(s.itemId)}</td><td>${esc(itemName(s.itemId))}</td><td>${esc(s.service)}${s.notes?`<div class="muted">${esc(s.notes)}</div>`:""}</td><td>${esc([s.performedBy,s.vendor].filter(Boolean).join(" � "))}</td><td class="num">${s.runHours===""||s.runHours==null?"":Number(s.runHours).toLocaleString()}</td><td class="row" style="flex-wrap:nowrap">${extra||""}<button class="btn sm" data-a="editSvc" data-v="${esc(s._id)}">Edit</button><button class="btn sm danger" data-a="delSvc" data-v="${esc(s._id)}">Delete</button></td></tr>`}
+function svcRow(s,extra){return`<tr><td>${fmtS(s.date)}</td><td class="mono">${esc(s.itemId)}</td><td>${esc(itemName(s.itemId))}</td><td>${esc(s.service)}${s.notes?`<div class="muted">${esc(s.notes)}</div>`:""}</td><td>${esc([s.performedBy,s.vendor].filter(Boolean).join(" · "))}</td><td class="num">${s.runHours===""||s.runHours==null?"":Number(s.runHours).toLocaleString()}</td><td class="row" style="flex-wrap:nowrap">${extra||""}<button class="btn sm" data-a="editSvc" data-v="${esc(s._id)}">Edit</button><button class="btn sm danger" data-a="delSvc" data-v="${esc(s._id)}">Delete</button></td></tr>`}
 let svcF={cat:"",vendor:"",year:"",by:""},svcOver=false;
 const isExt=s=>/external|contract/i.test(s.performedBy||"")||(!s.performedBy&&!!s.vendor);
 function svcDoc(s){const l=(s.docLink||"").trim();if(!l)return"";const h=/^https?:/i.test(l)?l:"file:///"+l.replace(/\\/g,"/");return`<a class="btn sm" href="${esc(h)}" target="_blank" rel="noopener" title="${esc(l)}">Doc</a>`}
@@ -627,7 +628,7 @@ function vService(){
       const k="cal|"+s.date+"|"+(s.vendor||"")+"|"+(s.service||"");
       if(s._cat==="Calibrations"&&gk[k].length>=3){
         if(done.has(k))return;done.add(k);const g=gk[k],open=expanded.has(k);
-        body+=`<tr><td>${fmtS(s.date)}</td><td class="mono">${g.length} items</td><td><b>${esc(s.service||"Calibration")}</b><div class="muted">Calibrations</div></td><td><button class="tog" data-a="toggle" data-v="${esc(k)}">${open?"? hide":"? show"} ${g.length} entries</button></td><td>${s.vendor?`<button class="tog" data-a="vGoV" data-v="${esc(vkey(s.vendor))}">${esc(s.vendor)}</button>`:""}</td><td></td><td></td></tr>`;
+        body+=`<tr><td>${fmtS(s.date)}</td><td class="mono">${g.length} items</td><td><b>${esc(s.service||"Calibration")}</b><div class="muted">Calibrations</div></td><td><button class="tog" data-a="toggle" data-v="${esc(k)}">${open?"▾ hide":"▸ show"} ${g.length} entries</button></td><td>${s.vendor?`<button class="tog" data-a="vGoV" data-v="${esc(vkey(s.vendor))}">${esc(s.vendor)}</button>`:""}</td><td></td><td></td></tr>`;
         if(open)g.forEach(x=>{body+=row(x,"grp")});
       } else body+=row(s);
     });
@@ -681,7 +682,7 @@ function vVendors(){
     const open=!!vOpen[x.key]||!!q;
     const main=x.contacts.find(c=>c.phone||c.altPhone)||x.contacts[0]||{};
     const last=x.visits[0]||x.svcs[0];
-    const head=`<button class="vhead" data-a="vToggle" data-v="${esc(x.key)}" aria-expanded="${open}"><span>${open?"?":"?"}</span><span><b>${esc(x.name)}</b>${x.type!=="Vendor / Contractor"?` <span class="pill s-NO-DATA">${esc(x.type)}</span>`:""}</span><span class="vmeta">${x.contacts.length?`${x.contacts.length} contact${x.contacts.length>1?"s":""}`:'<span class="muted">no contacts</span>'}${main.phone||main.altPhone?` � <span class="mono">${esc(main.phone||main.altPhone)}</span>`:""}</span><span class="vmeta">${x.visits.length} visit${x.visits.length===1?"":"s"}${(()=>{const t=x.visits.reduce((a,v)=>a+(Number(v.cost)||0),0);return t?" � $"+t.toLocaleString("en-US",{maximumFractionDigits:0})+" invoiced":""})()}${x.svcs.length?` � ${x.svcs.length} service-log`:""}${last&&last.date?` � last ${fmtS(last.date)}`:""}</span></button>`;
+    const head=`<button class="vhead" data-a="vToggle" data-v="${esc(x.key)}" aria-expanded="${open}"><span>${open?"▾":"▸"}</span><span><b>${esc(x.name)}</b>${x.type!=="Vendor / Contractor"?` <span class="pill s-NO-DATA">${esc(x.type)}</span>`:""}</span><span class="vmeta">${x.contacts.length?`${x.contacts.length} contact${x.contacts.length>1?"s":""}`:'<span class="muted">no contacts</span>'}${main.phone||main.altPhone?` · <span class="mono">${esc(main.phone||main.altPhone)}</span>`:""}</span><span class="vmeta">${x.visits.length} visit${x.visits.length===1?"":"s"}${(()=>{const t=x.visits.reduce((a,v)=>a+(Number(v.cost)||0),0);return t?" · $"+t.toLocaleString("en-US",{maximumFractionDigits:0})+" invoiced":""})()}${x.svcs.length?` · ${x.svcs.length} service-log`:""}${last&&last.date?` · last ${fmtS(last.date)}`:""}</span></button>`;
     if(!open)return`<article class="vcard">${head}</article>`;
     const areas={};x.contacts.forEach(c=>{(areas[areaOf(c)]=areas[areaOf(c)]||[]).push(c)});
     const contactHtml=x.contacts.length?Object.keys(areas).sort().map(a=>`<div style="margin-top:6px"><div class="muted" style="font-size:12px;letter-spacing:.05em">${esc(a.toUpperCase())}</div><div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))">${areas[a].map(c=>`<div class="vperson"><div>${c.name&&c.name!=="None"?`<b>${esc(c.name)}</b>`:'<b class="muted">(no name)</b>'}${c.role?`<div class="muted">${esc(c.role)}</div>`:""}</div>${line("Phone",c.phone?`<span class="mono">${esc(c.phone)}</span>`:"")}${line("Mobile / after-hours",c.altPhone?`<span class="mono">${esc(c.altPhone)}</span>`:"")}${line("Email",c.email?`<span class="mono" style="overflow-wrap:anywhere">${esc(c.email)}</span>`:"")}${line("Services",esc(c.services||""))}${c.notes?`<div class="muted">${esc(c.notes)}</div>`:""}<div class="row"><button class="btn sm" data-a="editContact" data-v="${esc(c._id)}">Edit</button><button class="btn sm danger" data-a="delContact" data-v="${esc(c._id)}">Delete</button></div></div>`).join("")}</div></div>`).join(""):'<div class="muted">No contacts on file for this company.</div>';
@@ -703,7 +704,7 @@ function vContacts(){
   const line=(l,v)=>v?`<div><span class="muted">${l}</span> ${v}</div>`:"";
   return`<section class="card"><div class="row sp"><h2>Contacts (${list.length})</h2><button class="btn primary" data-a="addContact">Add contact</button></div>
   <div class="row filters"><input id="contQ" type="search" placeholder="Search company, name, phone, equipment" value="${esc(contQ)}"><select id="contT"><option value="">All types</option>${CTYPES.map(t=>`<option${contType===t?" selected":""}>${esc(t)}</option>`).join("")}</select></div>
-  ${list.length?`<div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))">${list.map(c=>`<article class="card" style="gap:6px"><div class="row sp"><h3 style="font-size:20px">${esc(c.company)}</h3>${c.type?`<span class="pill s-NO-DATA">${esc(c.type)}</span>`:""}</div>${c.name?`<div><b>${esc(c.name)}</b>${c.role?` <span class="muted">� ${esc(c.role)}</span>`:""}</div>`:""}${line("Phone",c.phone?`<span class="mono">${esc(c.phone)}</span>`:"")}${line("Mobile / after-hours",c.altPhone?`<span class="mono">${esc(c.altPhone)}</span>`:"")}${line("Email",c.email?`<span class="mono" style="overflow-wrap:anywhere">${esc(c.email)}</span>`:"")}${line("Services",esc(c.services||""))}${line("Office",esc(c.address||""))}${line("Website",esc(c.website||""))}${line("Account",esc(c.account||""))}${c.notes?`<div class="muted">${esc(c.notes)}</div>`:""}<div class="row" style="margin-top:4px"><button class="btn sm" data-a="editContact" data-v="${esc(c._id)}">Edit</button><button class="btn sm danger" data-a="delContact" data-v="${esc(c._id)}">Delete</button></div></article>`).join("")}</div>`:`<div class="empty">${S.contacts.length?"No contacts match your search.":"No contacts yet. Add the vendors, inspectors and site colleagues you need to reach."}</div>`}</section>`;
+  ${list.length?`<div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))">${list.map(c=>`<article class="card" style="gap:6px"><div class="row sp"><h3 style="font-size:20px">${esc(c.company)}</h3>${c.type?`<span class="pill s-NO-DATA">${esc(c.type)}</span>`:""}</div>${c.name?`<div><b>${esc(c.name)}</b>${c.role?` <span class="muted">· ${esc(c.role)}</span>`:""}</div>`:""}${line("Phone",c.phone?`<span class="mono">${esc(c.phone)}</span>`:"")}${line("Mobile / after-hours",c.altPhone?`<span class="mono">${esc(c.altPhone)}</span>`:"")}${line("Email",c.email?`<span class="mono" style="overflow-wrap:anywhere">${esc(c.email)}</span>`:"")}${line("Services",esc(c.services||""))}${line("Office",esc(c.address||""))}${line("Website",esc(c.website||""))}${line("Account",esc(c.account||""))}${c.notes?`<div class="muted">${esc(c.notes)}</div>`:""}<div class="row" style="margin-top:4px"><button class="btn sm" data-a="editContact" data-v="${esc(c._id)}">Edit</button><button class="btn sm danger" data-a="delContact" data-v="${esc(c._id)}">Delete</button></div></article>`).join("")}</div>`:`<div class="empty">${S.contacts.length?"No contacts match your search.":"No contacts yet. Add the vendors, inspectors and site colleagues you need to reach."}</div>`}</section>`;
 }
 const vendorPhone=v=>{if(!v)return"";const c=S.contacts.find(x=>(x.company||"").toLowerCase()===String(v).toLowerCase());return c&&(c.phone||c.altPhone)?c.phone||c.altPhone:""};
 function csv(rows,cols){
@@ -730,11 +731,87 @@ function vSettings(){
 function vHistory(id){
   const it=allItems().find(x=>x.id===id);
   const sv=svcFor(id).sort(byDesc(s=>s.date||""));
-  $("#modalRoot").innerHTML=`<div class="overlay" id="ov"><div class="modal hist" role="dialog" aria-modal="true"><h2>${esc(it?it.name:id)}</h2><div class="mono muted">${esc(id)}${it&&it.src==="equipment"&&it.raw.baselineDate?" � earlier baseline service "+fmtS(it.raw.baselineDate):""}</div>
-  ${sv.length?`<ul>${sv.map((s,k)=>`<li><b>${fmtS(s.date)}</b>${k===0?' <span class="pill s-OK">MOST RECENT</span>':""} - ${esc(s.service)}<div class="muted">${esc([s.performedBy,s.vendor,s.runHours!==""&&s.runHours!=null?Number(s.runHours).toLocaleString()+" run hrs":"",s.notes].filter(Boolean).join(" � "))}</div></li>`).join("")}</ul>`:`<div class="empty">No services logged for this item yet.</div>`}
+  $("#modalRoot").innerHTML=`<div class="overlay" id="ov"><div class="modal hist" role="dialog" aria-modal="true"><h2>${esc(it?it.name:id)}</h2><div class="mono muted">${esc(id)}${it&&it.src==="equipment"&&it.raw.baselineDate?" · earlier baseline service "+fmtS(it.raw.baselineDate):""}</div>
+  ${sv.length?`<ul>${sv.map((s,k)=>`<li><b>${fmtS(s.date)}</b>${k===0?' <span class="pill s-OK">MOST RECENT</span>':""} - ${esc(s.service)}<div class="muted">${esc([s.performedBy,s.vendor,s.runHours!==""&&s.runHours!=null?Number(s.runHours).toLocaleString()+" run hrs":"",s.notes].filter(Boolean).join(" · "))}</div></li>`).join("")}</ul>`:`<div class="empty">No services logged for this item yet.</div>`}
   <div class="row sp"><button class="btn" id="hc">Close</button><button class="btn primary" id="hl">Log a service</button></div></div></div>`;
   $("#hc").onclick=closeModal;$("#ov").addEventListener("mousedown",e=>{if(e.target.id==="ov")closeModal()});
   $("#hl").onclick=()=>editRec("services",null,{date:iso(today()),itemId:id});
+}
+
+/* ---------- AI-assisted intake ---------- */
+const intakeQueue=new Map(),pendingIntake=new Set();
+const intakeLabels={request:"Maintenance request",service:"Completed service",schedule:"Inspection deadline",other:"Unrelated",uncertain:"Needs review"};
+let intakeMessage="";
+
+function intakeAssets(){
+  return [
+    ...S.equipment.map(item=>({id:item.trackingId,name:item.name,type:"equipment",recordId:item._id})),
+    ...S.pms.map(item=>({id:item.pmId,name:item.machine+": "+item.task,type:"pms",recordId:item._id}))
+  ].filter(asset=>asset.id);
+}
+
+function intakeHistory(){
+  return [
+    ...S.issues.flatMap(record=>record.intakeSource?[record.intakeSource]:[]),
+    ...S.services.flatMap(record=>record.intakeSource?[record.intakeSource]:[]),
+    ...S.equipment.flatMap(record=>Array.isArray(record.intakeSchedules)?record.intakeSchedules:[])
+  ].sort((a,b)=>b.approvedAt.localeCompare(a.approvedAt));
+}
+
+async function queueIntake(sources){
+  for(const source of sources){
+    const id=await MaintenanceIntake.fingerprint(source.text);
+    if(!intakeQueue.has(id))intakeQueue.set(id,source);
+  }
+}
+
+async function approveIntake(id){
+  const source=intakeQueue.get(id);
+  if(!source||pendingIntake.size||intakeHistory().some(item=>item.id===id))return;
+  const item=MaintenanceIntake.inspect(source,intakeAssets());
+  if(item.reason){intakeMessage=item.reason;render();return;}
+  if(item.label!=="schedule"&&item.date>iso(today())){intakeMessage="Reported and completed work dates cannot be in the future.";render();return;}
+  const data={id,title:item.title,kind:item.kind,label:item.label,assetId:item.asset.id,date:item.date,evidence:item.evidence,approvedAt:new Date().toISOString()};
+  const recordId="intake-"+id;
+  pendingIntake.add(id);
+  intakeMessage="";
+  render();
+  try{
+    if(item.label==="request")await save("issues",recordId,{trackingId:item.asset.id,equipment:item.asset.name,dateReported:item.date,problem:item.summary,status:"Open",intakeSource:data});
+    if(item.label==="service")await save("services",recordId,{itemId:item.asset.id,date:item.date,service:item.summary,intakeSource:data});
+    if(item.label==="schedule"){
+      const equipment=find("equipment",item.asset.recordId);
+      const last=calcEq(equipment).last;
+      if(last&&item.date<=iso(last))throw new Error("The proposed deadline must be after the last service date.");
+      await save("equipment",equipment._id,{...equipment,fixedNextDate:item.date,intakeSchedules:[...(equipment.intakeSchedules||[]),data]});
+    }
+    intakeMessage="Approved and saved to the tracker.";
+  }catch(error){intakeMessage=error.message||"The record could not be saved.";}
+  finally{pendingIntake.delete(id);render();}
+}
+
+function vIntake(){
+  if(typeof MaintenanceIntake==="undefined")return '<section class="card"><h2>AI Intake</h2><p>The intake component could not load. Keep intake.js beside index.html and reload.</p></section>';
+  const assets=intakeAssets(),approved=intakeHistory();
+  const rows=[...intakeQueue].map(([id,source])=>{
+    const item=MaintenanceIntake.inspect(source,assets);
+    const stored=approved.some(entry=>entry.id===id);
+    const status=stored?"Approved":item.reason||(pendingIntake.has(id)?"Saving…":"Ready for review");
+    const existing=item.label==="schedule"&&item.asset?.type==="equipment"?calcEq(find("equipment",item.asset.recordId)).next:null;
+    return `<article class="card"><h3>${esc(item.title)}</h3><p class="muted">${esc(item.kind)} · ${esc(intakeLabels[item.label])}</p><p>${esc(status)}</p>
+      ${item.asset?`<p><b>Asset</b> ${esc(item.asset.id)} · ${esc(item.asset.name)}</p>`:""}${item.date?`<p><b>Source date</b> ${esc(item.date)}</p>`:""}${existing?`<p><b>Current tracker deadline</b> ${esc(iso(existing))}</p>`:""}
+      ${item.evidence.length?`<ul>${item.evidence.map(line=>`<li>${esc(line)}</li>`).join("")}</ul>`:""}
+      ${!stored&&!item.reason?`<button class="btn primary" data-a="approveIntake" data-v="${esc(id)}" ${pendingIntake.size?"disabled":""}>Approve ${esc(intakeLabels[item.label].toLowerCase())}</button>`:""}</article>`;
+  }).join("");
+  const reminders=allItems().filter(item=>item.next&&item.days<=S.settings.warn1).sort((a,b)=>a.days-b.days);
+  return `<section class="card"><h2>AI Intake</h2><p>Classify sample emails and shared-drive records, then review the evidence before making a tracker update.</p>
+  <div class="row"><button class="btn primary" data-a="sampleIntake">Scan sample sources</button>
+  <label>Import plain-text files <input id="intakeFiles" type="file" multiple accept=".txt,.eml"></label></div>
+  <p class="muted">Files are read in this browser. Use fictional or authorized exports. The demo has no connection to a mailbox or shared drive.</p>
+  <p role="status">${esc(intakeMessage)}</p></section>${rows}
+  <section class="card"><h2>Due reminders</h2><p class="muted">Overdue and due within ${S.settings.warn1} days. Reminders are shown here and on the dashboard.</p>
+  ${reminders.length?`<ul>${reminders.map(item=>`<li>${esc(item.id)} · ${esc(item.name)} · ${esc(iso(item.next))} ${pill(item.st)}</li>`).join("")}</ul>`:"<p>No items currently need attention.</p>"}</section>
+  <section class="card"><h2>Approved source history</h2>${approved.length?approved.map(entry=>`<details><summary>${esc(entry.title)} · ${esc(entry.assetId)} · ${esc(entry.date)}</summary><ul>${entry.evidence.map(line=>`<li>${esc(line)}</li>`).join("")}</ul></details>`).join(""):"<p>No source approvals yet.</p>"}</section>`;
 }
 
 /* ---------- render + events ---------- */
@@ -742,7 +819,7 @@ function render(){
   if(!ready)return;
   $("#tabs").innerHTML=TABS.map(([k,l])=>`<button class="tab" data-a="go" data-v="${k}"${k===view?' aria-current="page"':""}>${l}</button>`).join("");
   const banner=bannerHtml();
-  const v={dashboard:vDashboard,calendar:vCalendar,equipment:vEquipment,pilot:vPilot,service:vService,vendors:vVendors,contractors:vVendors,contacts:vVendors,issues:vIssues,settings:vSettings}[view]||vDashboard;
+  const v={dashboard:vDashboard,calendar:vCalendar,equipment:vEquipment,pilot:vPilot,service:vService,vendors:vVendors,contractors:vVendors,contacts:vVendors,issues:vIssues,intake:vIntake,settings:vSettings}[view]||vDashboard;
   const act=document.activeElement&&document.activeElement.id;
   const sel=act&&document.activeElement.selectionStart;
   $("#app").innerHTML=banner+v();
@@ -755,6 +832,8 @@ document.addEventListener("click",e=>{
   const a=b.dataset.a,v=b.dataset.v;
   const eq=()=>S.equipment.find(x=>x.trackingId===v),pm=()=>S.pms.find(x=>x.pmId===v);
   switch(a){
+    case"sampleIntake":queueIntake(MaintenanceIntake.examples).then(()=>{intakeMessage="Review the five sample sources below.";render();}).catch(()=>{intakeMessage="Source scanning could not start in this browser.";render();});break;
+    case"approveIntake":approveIntake(v);break;
     case"go":if(v==="equipment"){eqDetail=null;eqList=false;eqFilter={q:"",cat:"",st:""}}go(v);break;
     case"eqCat":eqList=true;eqFilter={q:"",cat:v,st:""};render();window.scrollTo(0,0);break;
     case"eqTog":if(eqOpen.has(v))eqOpen.delete(v);else eqOpen.add(v);render();break;
@@ -816,6 +895,14 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("change",e=>{
   const id=e.target.id;
+  if(id==="intakeFiles"){
+    const selected=[...e.target.files];
+    const allowed=selected.filter(file=>/\.(txt|eml)$/i.test(file.name)&&file.size<=65536).slice(0,10);
+    Promise.all(allowed.map(async file=>({title:file.name,kind:/\.eml$/i.test(file.name)?"Email":"Shared-drive file",text:await file.text()})))
+      .then(sources=>queueIntake(sources.filter(source=>source.text.trim())))
+      .then(()=>{intakeMessage=`Scanned ${allowed.length} selected file(s). Choose up to ten .txt or .eml files, at most 64 KB each.`;render();})
+      .catch(()=>{intakeMessage="The selected files could not be read.";render();});
+  }
   if(id==="eqC"){eqFilter.cat=e.target.value;render()}
   if(id==="eqS"){eqFilter.st=e.target.value;render()}
   if(id==="svcC"){svcF.cat=e.target.value;render()}

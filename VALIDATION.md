@@ -1,6 +1,6 @@
 # Validation evidence
 
-Run `node --test tracker.test.mjs` with Node.js 24. Tests use a fixed December 4, 2026 date for due-status assertions.
+Run `node --test` with Node.js 24. Scheduling tests use a fixed December 4, 2026 date for due-status assertions.
 
 | ID | Scenario | Expected and observed result |
 |---|---|---|
@@ -9,8 +9,11 @@ Run `node --test tracker.test.mjs` with Node.js 24. Tests use a fixed December 4
 | T3 | Evaluate a fixed date and an asset without a valid schedule | The scale uses the fixed date. The standby fan shows `NO DATA`. |
 | T4 | Compare calendar and runtime inputs | The earlier runtime forecast wins. Missing hours fall back to calendar and exceeded hours mark the task overdue. |
 | T5 | Export CSV containing punctuation and a line break | Fields are correctly delimited and internal quotes are doubled. |
-| T6 | Run the published maintenance workflow in a browser | The service advances the air handler's deadline and survives reload. Missing schedule data is displayed and invalid warning windows are rejected. |
+| T6 | Run the published maintenance workflow in a browser | The service advances the air handler’s deadline and survives reload. Missing schedule data is displayed and invalid warning windows are rejected. |
 | T7 | Check expanded sample history | All linked service and issue records reference fixture assets. The dataset contains open and closed issues and contractor follow-ups. |
 | T8 | Upgrade an existing browser demo | Adds the sample history once, preserves edits and warning windows, and leaves a linked-file snapshot intact. |
+| T9 | Classify held-out email and drive examples | Distinguishes requests, completed service, schedules, and unrelated text using the narrative. Unfamiliar text can be flagged as uncertain. |
+| T10 | Validate the source evidence | Extracts explicitly labeled fields, rejects an unknown or conflicting asset, and rejects invalid or conflicting dates. |
+| T11 | Identify re-imported copies of source text | Identical text has the same SHA-256 fingerprint independent of line endings. Distinct example texts receive different fingerprints. |
 
-T1-T5 and T7-T8 are automated. T6 is a manual browser walkthrough and can be repeated from the README. Live dates and statuses reflect the current browser date. Testing used fictional data. Shared-file concurrency and production outcomes were outside the validation.
+T1–T5 and T7–T11 are automated. T6 is a manual browser walkthrough and can be repeated from the README. Live dates and statuses reflect the current browser date. The held-out cases use fictional data. Production classification accuracy, shared-file concurrency, and workplace outcomes were outside the validation.

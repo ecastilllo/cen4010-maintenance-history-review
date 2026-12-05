@@ -1,19 +1,28 @@
 # R&D Maintenance Tracker
 
-CEN 4010 final project based on Eduardo Castillo's existing Claude artifact. It brings preventive maintenance schedules, service history, issue follow-up, and contractor records into one browser interface. This release includes fictional records for a training facility.
+CEN 4010 final project for turning maintenance emails and shared-drive records into reviewable tracker updates. It builds on Eduardo Castillo’s existing Claude artifact, which brings schedules, service history, issue follow-up, and contractor records into one browser interface. This release includes fictional records for a training facility.
 
-The sample history spans February-November 2026 and includes 12 facility assets, 5 pilot maintenance tasks, 39 service events, 10 issues, 8 contractor visits, and 6 contacts.
+The sample history spans February–November 2026 and includes 12 facility assets, 5 pilot maintenance tasks, 39 service events, 10 issues, 8 contractor visits, and 6 contacts.
 
-[Open the running tracker](https://ecastilllo.github.io/cen4010-maintenance-history-review/) � [Source repository](https://github.com/ecastilllo/cen4010-maintenance-history-review)
+[Open AI Intake](https://ecastilllo.github.io/cen4010-maintenance-history-review/#intake) · [Source repository](https://github.com/ecastilllo/cen4010-maintenance-history-review)
 
 ## Run locally
 
-Download the source or clone the repository and open `index.html` in a browser. The tracker has no build step, service, package installation, or API key. Chrome or Edge is recommended for the linked JSON file and backup-folder controls. The hosted version is the easiest way to use a stable browser origin for IndexedDB.
+Download or clone the repository, keep `intake.js` alongside `index.html`, and open `index.html` in a current browser. The tracker has no build step, service, package installation, or API key. The hosted HTTPS version is recommended for local storage, file hashing, and browser permissions. Chrome or Edge supports the optional linked JSON and backup-folder controls.
 
 ```sh
 git clone https://github.com/ecastilllo/cen4010-maintenance-history-review.git
 cd cen4010-maintenance-history-review
 ```
+
+## Demonstrate AI intake
+
+1. Open **AI Intake → Scan sample sources**. The five sources include a maintenance request, completed service, a scheduled inspection, an unrelated email, and a request missing an asset ID.
+2. Review the `AH-101` email and approve the maintenance request. It creates an open record in **Issues**. Approve the `CW-420` service report and check the entry in **Service Log**.
+3. Compare the `PS-410` schedule date with its current deadline and approve it. The new date appears in **Due reminders** and the **Calendar**. The reminder is an in-app view based on the configured warning window.
+4. Show how an unrelated email and an incomplete request are held out of the tracker. Reload and rescan the sample sources to show existing approvals and retained source evidence.
+
+You can also choose up to ten local `.txt` or plain-text `.eml` exports, each at most 64 KB. Include one `Asset:` line with the tracker ID, one date line (`Reported date:`, `Service date:`, or `Due date:`) in `YYYY-MM-DD` format, and a `Summary:` or `Work performed:` line. Give the classifier enough narrative to distinguish a request, a completed service, or an upcoming inspection. Files remain in the browser. The demo does not connect to an inbox, crawl a shared drive, or send reminders externally.
 
 ## Demonstrate the maintenance workflow
 
@@ -25,12 +34,12 @@ cd cen4010-maintenance-history-review
 
 ## Architecture and implementation
 
-`index.html` contains the original artifact's interface, scheduling rules, storage adapter, and an embedded fictional JSON dataset. Forms update collections of equipment, pilot maintenance tasks, service events, issues, visits, or contacts. Scheduling uses the last service date, fixed dates, or projected runtime. The dashboard and calendar display computed status; the maintenance user remains responsible for recording or confirming completed work.
+`index.html` contains the original tracker interface, scheduling rules, storage adapter, and fictional fixtures. `intake.js` fits a Naive Bayes text classifier on 24 fictional examples, then classifies incoming text in the browser. The classifier reads narrative text. Separate field rules check the cited asset ID, source date, and summary for an approvable record. A reviewer explicitly commits the proposed change. Approved records keep a source fingerprint and evidence excerpts. Scheduling uses the last service date, fixed dates, or projected runtime.
 
 The browser loads its cached dataset first, then falls back to the embedded fixtures. IndexedDB saves edits locally. Existing browser-only demo sessions receive the expanded sample history once, preserving original records and settings. A user-authorized JSON file or backup folder provides optional export or file-backed storage. A linked file can replace browser state according to the artifact's reconciliation rules. Use fictional data and backups with the public demo.
 
-Claude assisted the original design and implementation. Codex traced the existing workflows, produced the redacted edition, and added assignment validation and documentation. The running tracker uses deterministic scheduling logic. It has no runtime model service or account requirement.
+Claude assisted the original design and implementation. Codex traced the tracker and implemented the intake classifier, review workflow, tests, and documentation. The model is small and intended for the sample vocabulary. Company-wide use would require authorized read access, source parsing, identity and access controls, and a representative evaluation dataset.
 
 ## Test and limitations
 
-Run `node --test tracker.test.mjs` with Node.js 24. The suite checks fixture redaction and references, date and runtime precedence, missing data, CSV formatting, and one-time fixture expansion. See [validation evidence](VALIDATION.md) for expected outcomes and observed results. Scheduled dates depend on the browser's current date. The demo does not simulate multiple users writing to the same external file. Browser permissions and file API support vary. A due status is a planning aid and does not attest that work was completed.
+Run `node --test` with Node.js 24. See [validation evidence](VALIDATION.md) for expected outcomes and observed results. The held-out examples verify the demonstration vocabulary. They do not establish classification accuracy for workplace data. Scheduled dates depend on the browser’s current date. Shared-file concurrency and external notifications are outside this release.
