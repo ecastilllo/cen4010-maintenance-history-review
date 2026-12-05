@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maintenance History Review</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Maintenance Tracker</p>
+      <h1>Maintenance History Review</h1>
+      <p>Find past incidents for a reported symptom. Demo records are fictional.</p>
+    </header>
+    <form id="search" class="panel">
+      <div>
+        <label for="asset">Equipment</label>
+        <select id="asset" required></select>
+      </div>
+      <div>
+        <label for="symptom">Reported symptom</label>
+        <textarea id="symptom" rows="3" maxlength="300" required placeholder="Example: Intermittent airflow and a rattling noise"></textarea>
+      </div>
+      <button type="submit">Find related incidents</button>
+    </form>
+    <section id="results" aria-label="Search results" aria-live="polite"></section>
+  </main>
+</body>
+</html>
