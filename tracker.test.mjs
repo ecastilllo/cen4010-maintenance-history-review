@@ -18,7 +18,7 @@ class DemoDate extends Date {
 }
 
 function tracker() {
-  const code = `${beforeStore}\n${csv}\nObject.assign(S, fixtures); return { S, calcEq, calcPm, statusOf, csv, iso }; })()`;
+  const code = `${beforeStore}\n${csv}\nObject.assign(S, fixtures); return { S, calcEq, calcPm, statusOf, csv, iso, addSampleHistory }; })()`;
   return runInNewContext(code, { Date: DemoDate, fixtures: structuredClone(seed.collections) });
 }
 
@@ -67,4 +67,37 @@ test('T4 runtime and calendar schedules use the earlier deadline and handle miss
 test('T5 CSV preserves commas, line breaks, and quotes in record fields', () => {
   const { csv } = tracker();
   assert.equal(csv([{ notes: 'Checked, then wrote "OK"\nDone' }], ['notes']), 'notes\r\n"Checked, then wrote ""OK""\nDone"');
+});
+
+test('T7 expanded history links each service and issue to a unique fixture asset', () => {
+  const { equipment, pms, services, issues, contractors, contacts } = seed.collections;
+  const assetIds = [...equipment.map(({trackingId})=>trackingId), ...pms.map(({pmId})=>pmId)];
+  assert.equal(new Set(assetIds).size, assetIds.length);
+  assert.deepEqual([equipment.length, pms.length, services.length, issues.length, contractors.length, contacts.length], [12, 5, 39, 10, 8, 6]);
+  assert.ok(services.every(({itemId})=>assetIds.includes(itemId)));
+  assert.ok(issues.every(({trackingId})=>assetIds.includes(trackingId)));
+  assert.ok(issues.some(({status})=>status==='Open'));
+  assert.ok(issues.some(({status})=>status==='Closed'));
+  assert.ok(contractors.some(({followUp})=>followUp==='Y'));
+});
+
+test('T8 sample history is added once while preserving existing records and linked data', () => {
+  const { addSampleHistory } = tracker();
+  const snapshot = structuredClone(seed);
+  delete snapshot.meta.sampleRevision;
+  for (const records of Object.values(snapshot.collections)) {
+    records.splice(0, records.length, ...records.filter(({_id})=>!_id.startsWith('sample-history-')));
+  }
+  snapshot.collections.equipment[0].name = 'Edited air handler';
+  snapshot.collections.settings[0].warn1 = 21;
+  const before = structuredClone(snapshot);
+  assert.equal(addSampleHistory(snapshot,seed,{name:'linked.json'}),false);
+  assert.deepEqual(snapshot,before);
+  assert.equal(addSampleHistory(snapshot,seed,null),true);
+  assert.equal(snapshot.collections.equipment[0].name,'Edited air handler');
+  assert.equal(snapshot.collections.settings[0].warn1,21);
+  assert.equal(snapshot.collections.services.length,39);
+  snapshot.collections.services.pop();
+  assert.equal(addSampleHistory(snapshot,seed,null),false);
+  assert.equal(snapshot.collections.services.length,38);
 });

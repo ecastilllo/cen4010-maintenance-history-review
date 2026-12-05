@@ -115,7 +115,7 @@ input,select,textarea{background:var(--surface);border:1px solid var(--line);bor
   <button class="btn sm theme" id="themeBtn" type="button">Theme</button>
   <nav class="tabs" id="tabs" aria-label="Sections"></nav>
 </div></div>
-<main class="wrap" id="app"><div class="empty">Loading…</div></main>
+<main class="wrap" id="app"><div class="empty">Loading.</div></main>
 <div id="modalRoot"></div>
 
 <script>
@@ -193,6 +193,19 @@ function calcPm(p){
 }
 const allItems=()=>[...S.equipment.map(calcEq),...S.pms.map(calcPm)];
 
+function addSampleHistory(snapshot, seed, linkedFile){
+  const revision=seed?.meta?.sampleRevision;
+  if(linkedFile||!revision||(snapshot.meta?.sampleRevision||0)>=revision)return false;
+  for(const collection of COLS){
+    const existing=snapshot.collections[collection]||=[];
+    const ids=new Set(existing.map(record=>record._id));
+    const additions=seed.collections[collection].filter(record=>record._id.startsWith("sample-history-")&&!ids.has(record._id));
+    existing.push(...additions);
+  }
+  snapshot.meta={...snapshot.meta,sampleRevision:revision};
+  return true;
+}
+
 /* ---------- local storage layer (replaces the hosted database) ---------- */
 const HAS_FS=typeof window.showSaveFilePicker==="function";
 const Store=(function(){
@@ -253,14 +266,20 @@ const Store=(function(){
   async function init(){
     st.dirs=(await kvGet("dirs"))||[];
     const cache=await kvGet("data"),dirty=await kvGet("dirty");
+    fh=(await kvGet("fh"))||null;
+    const seedElement=document.getElementById("seed");
+    const seed=seedElement?JSON.parse(seedElement.textContent):null;
     let loaded=false;
-    if(cache){try{load(JSON.parse(cache));loaded=true;st.dirty=!!dirty}catch(e){}}
+    if(cache){try{
+      const snapshot=JSON.parse(cache);
+      const expanded=addSampleHistory(snapshot,seed,fh);
+      load(snapshot);loaded=true;st.dirty=!!dirty||expanded;
+      if(expanded){await kvSet("data",serialize());await kvSet("dirty",true)}
+    }catch(e){}}
     if(!loaded){
-      const el=document.getElementById("seed");
-      if(el){load(JSON.parse(el.textContent));st.dirty=true;await kvSet("data",serialize());await kvSet("dirty",true)}
+      if(seed){load(seed);st.dirty=true;await kvSet("data",serialize());await kvSet("dirty",true)}
       else load({collections:{}});
     }
-    fh=(await kvGet("fh"))||null;
     if(fh){st.fileName=fh.name;st.file="connecting"}
   }
   /* Connects to the saved data file in the background so the app always opens. */
@@ -327,11 +346,11 @@ function dataCard(){
   <div class="muted">Everything entered here lives in one plain data file (tracker-data.json). It works without Claude or any account. Keep it, and the backups, with the building records.</div>
   <div>${fileLine} Last saved: ${esc(fmtT(m.lastSaved))}.</div>
   ${s.err?`<div class="err" role="alert">${esc(s.err)}</div>`:""}
-  ${Store.hasFS?`<div class="row">${s.file==="needs"?'<button class="btn primary" data-a="reconnect">Reconnect data file</button>':""}<button class="btn ${s.file==="ok"?"":"primary"}" data-a="saveAs">Save data file as…</button><button class="btn" data-a="openFile">Open existing data file</button></div>`:""}
+  ${Store.hasFS?`<div class="row">${s.file==="needs"?'<button class="btn primary" data-a="reconnect">Reconnect data file</button>':""}<button class="btn ${s.file==="ok"?"":"primary"}" data-a="saveAs">Save data file as.</button><button class="btn" data-a="openFile">Open existing data file</button></div>`:""}
   <h3 style="margin:10px 0 0">Backups</h3>
   <div>Last backup: <b>${esc(fmtT(m.lastBackup))}</b>${dsb!=null&&dsb>30?' <span class="err">(over 30 days ago)</span>':""}</div>
   ${dirs||'<div class="muted">No backup folders yet. Add one (for example the Aston Facility info folder on the S: drive) and back up to it whenever you like. You can add as many as you want.</div>'}
-  <div class="row">${Store.hasFS?'<button class="btn" data-a="addDir">Add backup folder…</button>':""}${s.dirs.length>1?'<button class="btn primary" data-a="backupAll">Back up to all folders</button>':""}<button class="btn" data-a="dlCopy">Download a copy</button></div></section>`;
+  <div class="row">${Store.hasFS?'<button class="btn" data-a="addDir">Add backup folder.</button>':""}${s.dirs.length>1?'<button class="btn primary" data-a="backupAll">Back up to all folders</button>':""}<button class="btn" data-a="dlCopy">Download a copy</button></div></section>`;
 }
 function bannerHtml(){
   const s=Store.st;let m="";
@@ -512,7 +531,7 @@ function eqOverview(cat){
 }
 
 const eqIssues=id=>S.issues.filter(x=>x.trackingId===id);
-const clip=(t,n)=>{t=String(t||"");return t.length>n?t.slice(0,n-1)+"…":t};
+const clip=(t,n)=>{t=String(t||"");return t.length>n?t.slice(0,n-1)+".":t};
 function eqGroups(list){
   const g={};list.forEach(x=>{const k=x.type||"Untagged";(g[k]=g[k]||[]).push(x)});
   return Object.entries(g).map(([k,a])=>({k,a:a.sort(byDesc(x=>x.dateReported||"")),n:a.length})).sort((a,b)=>b.n-a.n||(a.k<b.k?-1:1));
@@ -521,17 +540,17 @@ function issLine(x){return`<div class="it"><b>${fmtS(x.dateReported)}</b> ${esc(
 function eqDetailHTML(i){
   const iss=eqIssues(i.id).sort(byDesc(x=>x.dateReported||"")),open=iss.filter(x=>x.status!=="Closed");
   const sched=`<div class="r"><span>${esc(i.raw.task||"Scheduled service")}${i.raw.vendor?`<div class="muted">${esc(i.raw.vendor)}</div>`:""}</span><span>${pill(i.st)} ${i.next?fmt(i.next)+" ("+(i.days<0?-i.days+" d overdue":"in "+i.days+" d")+")":'<span class="muted">no date</span>'} <button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log service</button></span></div>`;
-  const todo=open.map(x=>`<div class="r"><span><b>${esc(clip(x.problem,100))}</b><div class="muted">${fmtS(x.dateReported)}${x.type?" · "+esc(x.type):""}${x.fixedBy?" · "+esc(x.fixedBy):""}</div></span><span class="row" style="flex-wrap:nowrap"><span class="pill i-${slug(x.status||"Open")}">${esc((x.status||"Open").toUpperCase())}</span><button class="btn sm" data-a="editIssue" data-v="${esc(x._id)}">Edit</button><button class="btn sm primary" data-a="closeIssue" data-v="${esc(x._id)}">Close</button></span></div>`).join("");
-  const gr=eqGroups(iss).map(g=>`<div class="g"><b>${esc(g.k)}</b> <span class="muted">${g.n} event${g.n===1?"":"s"} · last ${fmtS(g.a[0].dateReported)}</span>${g.n>=2?' <span class="pill s-DUE-SOON">RECURRING</span>':""}${g.a.map(issLine).join("")}</div>`).join("");
+  const todo=open.map(x=>`<div class="r"><span><b>${esc(clip(x.problem,100))}</b><div class="muted">${fmtS(x.dateReported)}${x.type?" � "+esc(x.type):""}${x.fixedBy?" � "+esc(x.fixedBy):""}</div></span><span class="row" style="flex-wrap:nowrap"><span class="pill i-${slug(x.status||"Open")}">${esc((x.status||"Open").toUpperCase())}</span><button class="btn sm" data-a="editIssue" data-v="${esc(x._id)}">Edit</button><button class="btn sm primary" data-a="closeIssue" data-v="${esc(x._id)}">Close</button></span></div>`).join("");
+  const gr=eqGroups(iss).map(g=>`<div class="g"><b>${esc(g.k)}</b> <span class="muted">${g.n} event${g.n===1?"":"s"} � last ${fmtS(g.a[0].dateReported)}</span>${g.n>=2?' <span class="pill s-DUE-SOON">RECURRING</span>':""}${g.a.map(issLine).join("")}</div>`).join("");
   const sv=svcFor(i.id).sort(byDesc(x=>x.date||"")).slice(0,5);
   return`<div class="eqd"><div><h4>WHAT NEEDS DOING</h4>${sched}${todo||'<div class="r muted">No open issues.</div>'}<div style="margin-top:8px"><button class="btn sm" data-a="eqAddIssue" data-v="${esc(i.id)}">Report an issue</button> <button class="btn sm" data-a="hist" data-v="${esc(i.id)}">Full service history</button></div></div>
-  <div><h4>PROBLEM HISTORY, GROUPED (${iss.length})</h4>${gr||'<div class="r muted">No issues recorded.</div>'}${sv.length?`<h4 style="margin-top:12px">RECENT SERVICES</h4>${sv.map(s=>`<div class="r"><span>${fmtS(s.date)} · ${esc(clip(s.service,70))}</span><span class="muted">${esc(s.vendor||s.performedBy||"")}</span></div>`).join("")}`:""}</div></div>`;
+  <div><h4>PROBLEM HISTORY, GROUPED (${iss.length})</h4>${gr||'<div class="r muted">No issues recorded.</div>'}${sv.length?`<h4 style="margin-top:12px">RECENT SERVICES</h4>${sv.map(s=>`<div class="r"><span>${fmtS(s.date)} � ${esc(clip(s.service,70))}</span><span class="muted">${esc(s.vendor||s.performedBy||"")}</span></div>`).join("")}`:""}</div></div>`;
 }
 function eqBoard(cat){
   const its=S.equipment.map(calcEq).filter(i=>i.cat===cat).sort((a,b)=>a.id<b.id?-1:1),cut=addDays(today(),-365);
   const rows=its.map(i=>{
     const iss=eqIssues(i.id),open=iss.filter(x=>x.status!=="Closed").length,y=iss.filter(x=>pd(x.dateReported)&&pd(x.dateReported)>=cut).length,x=eqOpen.has(i.id);
-    return`<tr><td class="mono">${esc(i.id)}</td><td><button class="rowlink" data-a="eqTog" data-v="${esc(i.id)}">${x?"▾":"▸"} ${esc(i.raw.name)}</button><div class="muted">${esc([i.raw.task,i.raw.location].filter(Boolean).join(" · "))}</div></td><td>${pill(i.st)}<div class="muted">${i.next?fmt(i.next)+(i.days!=null?" ("+(i.days<0?-i.days+" d over":i.days+" d")+")":""):"no date"}</div></td><td>${fmt(i.last)}</td><td class="num">${open?`<span class="pill s-OVERDUE">${open}</span>`:'<span class="muted">0</span>'}</td><td class="num">${y}</td><td class="num">${iss.length}</td><td class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log service</button><button class="btn sm" data-a="eqDet" data-v="${esc(i.id)}">Detail</button><button class="btn sm" data-a="editEq" data-v="${esc(i.id)}">Edit</button><button class="btn sm danger" data-a="delEq" data-v="${esc(i.id)}">Delete</button></td></tr>${x?`<tr class="xrow"><td></td><td colspan="7">${eqDetailHTML(i)}</td></tr>`:""}`}).join("");
+    return`<tr><td class="mono">${esc(i.id)}</td><td><button class="rowlink" data-a="eqTog" data-v="${esc(i.id)}">${x?"?":"?"} ${esc(i.raw.name)}</button><div class="muted">${esc([i.raw.task,i.raw.location].filter(Boolean).join(" � "))}</div></td><td>${pill(i.st)}<div class="muted">${i.next?fmt(i.next)+(i.days!=null?" ("+(i.days<0?-i.days+" d over":i.days+" d")+")":""):"no date"}</div></td><td>${fmt(i.last)}</td><td class="num">${open?`<span class="pill s-OVERDUE">${open}</span>`:'<span class="muted">0</span>'}</td><td class="num">${y}</td><td class="num">${iss.length}</td><td class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log service</button><button class="btn sm" data-a="eqDet" data-v="${esc(i.id)}">Detail</button><button class="btn sm" data-a="editEq" data-v="${esc(i.id)}">Edit</button><button class="btn sm danger" data-a="delEq" data-v="${esc(i.id)}">Delete</button></td></tr>${x?`<tr class="xrow"><td></td><td colspan="7">${eqDetailHTML(i)}</td></tr>`:""}`}).join("");
   return`<section class="card"><div class="row sp"><h2>System health board (${its.length})</h2><button class="btn primary" data-a="addEq">Add equipment</button></div><div class="muted">Click an equipment name to open its services and grouped problem history. Issues are linked by Tracking ID.</div>
   ${its.length?`<div class="scroll"><table><thead><tr><th>ID</th><th>Equipment</th><th>Next service</th><th>Last serviced</th><th class="num">Open issues</th><th class="num">12 mo</th><th class="num">All time</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">No items in this category.</div>'}</section>`;
 }
@@ -546,7 +565,7 @@ function eqPatterns(cat){
 function eqDetailPage(){
   const it=S.equipment.map(calcEq).find(i=>i.id===eqDetail);
   if(!it){eqDetail=null;return vEqTiles()}
-  return`<section class="card"><div class="row sp"><div><h2>${esc(it.raw.name)}</h2><div class="mono muted">${esc(it.id)} · ${esc(it.cat)}${it.raw.makeModel?" · "+esc(it.raw.makeModel):""}</div></div><button class="btn" data-a="eqDetBack">&larr; Back</button></div>${eqDetailHTML(it)}${it.raw.notes?`<h4 style="margin:10px 0 4px;font-size:12px;letter-spacing:.05em;color:var(--muted)">NOTES</h4><div>${esc(it.raw.notes)}</div>`:""}</section>`;
+  return`<section class="card"><div class="row sp"><div><h2>${esc(it.raw.name)}</h2><div class="mono muted">${esc(it.id)} � ${esc(it.cat)}${it.raw.makeModel?" � "+esc(it.raw.makeModel):""}</div></div><button class="btn" data-a="eqDetBack">&larr; Back</button></div>${eqDetailHTML(it)}${it.raw.notes?`<h4 style="margin:10px 0 4px;font-size:12px;letter-spacing:.05em;color:var(--muted)">NOTES</h4><div>${esc(it.raw.notes)}</div>`:""}</section>`;
 }
 
 function vEquipment(){
@@ -559,7 +578,7 @@ function vEquipment(){
   its.sort((a,b)=>a.id<b.id?-1:1);
   return(eqFilter.cat&&EQ_CATS.includes(eqFilter.cat)?eqOverview(eqFilter.cat):"")+`<section class="card"><div class="row sp"><h2>${eqFilter.cat?"Items":"All equipment"} (${its.length})</h2><span class="row">${eqFilter.cat?"":'<button class="btn" data-a="eqBack">&larr; All categories</button>'}<button class="btn primary" data-a="addEq">Add equipment</button></span></div>
   <div class="row filters"><input id="eqQ" type="search" placeholder="Search name, ID, location, vendor" value="${esc(eqFilter.q)}"><select id="eqC"><option value="">All categories</option>${EQ_CATS.map(c=>`<option${eqFilter.cat===c?" selected":""}>${esc(c)}</option>`).join("")}</select><select id="eqS"><option value="">All statuses</option>${STATUSES.map(c=>`<option${eqFilter.st===c?" selected":""}>${c}</option>`).join("")}</select></div>
-  ${its.length?`<div class="scroll"><table><thead><tr><th>ID</th><th>Equipment</th><th>Category</th><th>Status</th><th>Next due</th><th class="num">Days</th><th>Last serviced</th><th>Interval</th><th>Vendor</th><th></th></tr></thead><tbody>${its.map(i=>`<tr><td class="mono">${esc(i.id)}</td><td><b>${esc(i.raw.name)}</b><div class="muted">${esc([i.raw.task,i.raw.location].filter(Boolean).join(" · "))}</div></td><td>${esc(i.cat)}</td><td>${pill(i.st)}</td><td>${fmt(i.next)}</td><td class="num">${i.days==null?"":i.days}</td><td>${fmt(i.last)}</td><td class="num">${i.raw.intervalDays?esc(i.raw.intervalDays)+" d":""}</td><td>${esc(i.raw.vendor||"")}${vendorPhone(i.raw.vendor)?`<div class="mono muted">${esc(vendorPhone(i.raw.vendor))}</div>`:""}</td><td class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log service</button><button class="btn sm" data-a="hist" data-v="${esc(i.id)}">History</button><button class="btn sm" data-a="editEq" data-v="${esc(i.id)}">Edit</button><button class="btn sm danger" data-a="delEq" data-v="${esc(i.id)}">Delete</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No equipment matches. Use "Add equipment" to start the register.</div>`}</section>`;
+  ${its.length?`<div class="scroll"><table><thead><tr><th>ID</th><th>Equipment</th><th>Category</th><th>Status</th><th>Next due</th><th class="num">Days</th><th>Last serviced</th><th>Interval</th><th>Vendor</th><th></th></tr></thead><tbody>${its.map(i=>`<tr><td class="mono">${esc(i.id)}</td><td><b>${esc(i.raw.name)}</b><div class="muted">${esc([i.raw.task,i.raw.location].filter(Boolean).join(" � "))}</div></td><td>${esc(i.cat)}</td><td>${pill(i.st)}</td><td>${fmt(i.next)}</td><td class="num">${i.days==null?"":i.days}</td><td>${fmt(i.last)}</td><td class="num">${i.raw.intervalDays?esc(i.raw.intervalDays)+" d":""}</td><td>${esc(i.raw.vendor||"")}${vendorPhone(i.raw.vendor)?`<div class="mono muted">${esc(vendorPhone(i.raw.vendor))}</div>`:""}</td><td class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log service</button><button class="btn sm" data-a="hist" data-v="${esc(i.id)}">History</button><button class="btn sm" data-a="editEq" data-v="${esc(i.id)}">Edit</button><button class="btn sm danger" data-a="delEq" data-v="${esc(i.id)}">Delete</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No equipment matches. Use "Add equipment" to start the register.</div>`}</section>`;
 }
 function vPilot(){
   const m=MACHINES.find(x=>x.name===machine);
@@ -570,7 +589,7 @@ function vPilot(){
   ${its.length?`<div class="scroll"><table><thead><tr><th>PM ID</th><th>PM task</th><th>Status</th><th>Next due</th><th class="num">Days</th><th>Driven by</th><th class="num">Hrs left</th><th class="num">Current hrs</th><th>Last PM</th><th></th></tr></thead><tbody>${its.map(i=>`<tr><td class="mono">${esc(i.id)}</td><td><b>${esc(i.raw.task)}</b><div class="muted">${esc([i.raw.intervalHours?i.raw.intervalHours+" hrs":"",i.raw.intervalDays?i.raw.intervalDays+" d":""].filter(Boolean).join(" / "))}</div></td><td>${pill(i.st)}</td><td>${fmt(i.next)}</td><td class="num">${i.days==null?"":i.days}</td><td>${esc(i.by)}</td><td class="num">${i.rem==null?"":Math.round(i.rem).toLocaleString()}</td><td class="num">${i.raw.currentHours===""||i.raw.currentHours==null?"":Number(i.raw.currentHours).toLocaleString()}</td><td>${fmt(i.last)}</td><td class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-a="logSvc" data-v="${esc(i.id)}">Log PM</button><button class="btn sm" data-a="hours" data-v="${esc(i.id)}">Update hours</button><button class="btn sm" data-a="hist" data-v="${esc(i.id)}">History</button><button class="btn sm" data-a="editPm" data-v="${esc(i.id)}">Edit</button><button class="btn sm danger" data-a="delPm" data-v="${esc(i.id)}">Delete</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">No PM tasks yet for the ${esc(machine)}. Add the first task with its run-hour interval and calendar backstop.</div>`}</section>`;
 }
 function itemName(id){const i=allItems().find(x=>x.id===id);return i?i.name:"Unknown item"}
-function svcRow(s,extra){return`<tr><td>${fmtS(s.date)}</td><td class="mono">${esc(s.itemId)}</td><td>${esc(itemName(s.itemId))}</td><td>${esc(s.service)}${s.notes?`<div class="muted">${esc(s.notes)}</div>`:""}</td><td>${esc([s.performedBy,s.vendor].filter(Boolean).join(" · "))}</td><td class="num">${s.runHours===""||s.runHours==null?"":Number(s.runHours).toLocaleString()}</td><td class="row" style="flex-wrap:nowrap">${extra||""}<button class="btn sm" data-a="editSvc" data-v="${esc(s._id)}">Edit</button><button class="btn sm danger" data-a="delSvc" data-v="${esc(s._id)}">Delete</button></td></tr>`}
+function svcRow(s,extra){return`<tr><td>${fmtS(s.date)}</td><td class="mono">${esc(s.itemId)}</td><td>${esc(itemName(s.itemId))}</td><td>${esc(s.service)}${s.notes?`<div class="muted">${esc(s.notes)}</div>`:""}</td><td>${esc([s.performedBy,s.vendor].filter(Boolean).join(" � "))}</td><td class="num">${s.runHours===""||s.runHours==null?"":Number(s.runHours).toLocaleString()}</td><td class="row" style="flex-wrap:nowrap">${extra||""}<button class="btn sm" data-a="editSvc" data-v="${esc(s._id)}">Edit</button><button class="btn sm danger" data-a="delSvc" data-v="${esc(s._id)}">Delete</button></td></tr>`}
 let svcF={cat:"",vendor:"",year:"",by:""},svcOver=false;
 const isExt=s=>/external|contract/i.test(s.performedBy||"")||(!s.performedBy&&!!s.vendor);
 function svcDoc(s){const l=(s.docLink||"").trim();if(!l)return"";const h=/^https?:/i.test(l)?l:"file:///"+l.replace(/\\/g,"/");return`<a class="btn sm" href="${esc(h)}" target="_blank" rel="noopener" title="${esc(l)}">Doc</a>`}
@@ -608,7 +627,7 @@ function vService(){
       const k="cal|"+s.date+"|"+(s.vendor||"")+"|"+(s.service||"");
       if(s._cat==="Calibrations"&&gk[k].length>=3){
         if(done.has(k))return;done.add(k);const g=gk[k],open=expanded.has(k);
-        body+=`<tr><td>${fmtS(s.date)}</td><td class="mono">${g.length} items</td><td><b>${esc(s.service||"Calibration")}</b><div class="muted">Calibrations</div></td><td><button class="tog" data-a="toggle" data-v="${esc(k)}">${open?"▾ hide":"▸ show"} ${g.length} entries</button></td><td>${s.vendor?`<button class="tog" data-a="vGoV" data-v="${esc(vkey(s.vendor))}">${esc(s.vendor)}</button>`:""}</td><td></td><td></td></tr>`;
+        body+=`<tr><td>${fmtS(s.date)}</td><td class="mono">${g.length} items</td><td><b>${esc(s.service||"Calibration")}</b><div class="muted">Calibrations</div></td><td><button class="tog" data-a="toggle" data-v="${esc(k)}">${open?"? hide":"? show"} ${g.length} entries</button></td><td>${s.vendor?`<button class="tog" data-a="vGoV" data-v="${esc(vkey(s.vendor))}">${esc(s.vendor)}</button>`:""}</td><td></td><td></td></tr>`;
         if(open)g.forEach(x=>{body+=row(x,"grp")});
       } else body+=row(s);
     });
@@ -662,7 +681,7 @@ function vVendors(){
     const open=!!vOpen[x.key]||!!q;
     const main=x.contacts.find(c=>c.phone||c.altPhone)||x.contacts[0]||{};
     const last=x.visits[0]||x.svcs[0];
-    const head=`<button class="vhead" data-a="vToggle" data-v="${esc(x.key)}" aria-expanded="${open}"><span>${open?"▾":"▸"}</span><span><b>${esc(x.name)}</b>${x.type!=="Vendor / Contractor"?` <span class="pill s-NO-DATA">${esc(x.type)}</span>`:""}</span><span class="vmeta">${x.contacts.length?`${x.contacts.length} contact${x.contacts.length>1?"s":""}`:'<span class="muted">no contacts</span>'}${main.phone||main.altPhone?` · <span class="mono">${esc(main.phone||main.altPhone)}</span>`:""}</span><span class="vmeta">${x.visits.length} visit${x.visits.length===1?"":"s"}${(()=>{const t=x.visits.reduce((a,v)=>a+(Number(v.cost)||0),0);return t?" · $"+t.toLocaleString("en-US",{maximumFractionDigits:0})+" invoiced":""})()}${x.svcs.length?` · ${x.svcs.length} service-log`:""}${last&&last.date?` · last ${fmtS(last.date)}`:""}</span></button>`;
+    const head=`<button class="vhead" data-a="vToggle" data-v="${esc(x.key)}" aria-expanded="${open}"><span>${open?"?":"?"}</span><span><b>${esc(x.name)}</b>${x.type!=="Vendor / Contractor"?` <span class="pill s-NO-DATA">${esc(x.type)}</span>`:""}</span><span class="vmeta">${x.contacts.length?`${x.contacts.length} contact${x.contacts.length>1?"s":""}`:'<span class="muted">no contacts</span>'}${main.phone||main.altPhone?` � <span class="mono">${esc(main.phone||main.altPhone)}</span>`:""}</span><span class="vmeta">${x.visits.length} visit${x.visits.length===1?"":"s"}${(()=>{const t=x.visits.reduce((a,v)=>a+(Number(v.cost)||0),0);return t?" � $"+t.toLocaleString("en-US",{maximumFractionDigits:0})+" invoiced":""})()}${x.svcs.length?` � ${x.svcs.length} service-log`:""}${last&&last.date?` � last ${fmtS(last.date)}`:""}</span></button>`;
     if(!open)return`<article class="vcard">${head}</article>`;
     const areas={};x.contacts.forEach(c=>{(areas[areaOf(c)]=areas[areaOf(c)]||[]).push(c)});
     const contactHtml=x.contacts.length?Object.keys(areas).sort().map(a=>`<div style="margin-top:6px"><div class="muted" style="font-size:12px;letter-spacing:.05em">${esc(a.toUpperCase())}</div><div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))">${areas[a].map(c=>`<div class="vperson"><div>${c.name&&c.name!=="None"?`<b>${esc(c.name)}</b>`:'<b class="muted">(no name)</b>'}${c.role?`<div class="muted">${esc(c.role)}</div>`:""}</div>${line("Phone",c.phone?`<span class="mono">${esc(c.phone)}</span>`:"")}${line("Mobile / after-hours",c.altPhone?`<span class="mono">${esc(c.altPhone)}</span>`:"")}${line("Email",c.email?`<span class="mono" style="overflow-wrap:anywhere">${esc(c.email)}</span>`:"")}${line("Services",esc(c.services||""))}${c.notes?`<div class="muted">${esc(c.notes)}</div>`:""}<div class="row"><button class="btn sm" data-a="editContact" data-v="${esc(c._id)}">Edit</button><button class="btn sm danger" data-a="delContact" data-v="${esc(c._id)}">Delete</button></div></div>`).join("")}</div></div>`).join(""):'<div class="muted">No contacts on file for this company.</div>';
@@ -684,7 +703,7 @@ function vContacts(){
   const line=(l,v)=>v?`<div><span class="muted">${l}</span> ${v}</div>`:"";
   return`<section class="card"><div class="row sp"><h2>Contacts (${list.length})</h2><button class="btn primary" data-a="addContact">Add contact</button></div>
   <div class="row filters"><input id="contQ" type="search" placeholder="Search company, name, phone, equipment" value="${esc(contQ)}"><select id="contT"><option value="">All types</option>${CTYPES.map(t=>`<option${contType===t?" selected":""}>${esc(t)}</option>`).join("")}</select></div>
-  ${list.length?`<div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))">${list.map(c=>`<article class="card" style="gap:6px"><div class="row sp"><h3 style="font-size:20px">${esc(c.company)}</h3>${c.type?`<span class="pill s-NO-DATA">${esc(c.type)}</span>`:""}</div>${c.name?`<div><b>${esc(c.name)}</b>${c.role?` <span class="muted">· ${esc(c.role)}</span>`:""}</div>`:""}${line("Phone",c.phone?`<span class="mono">${esc(c.phone)}</span>`:"")}${line("Mobile / after-hours",c.altPhone?`<span class="mono">${esc(c.altPhone)}</span>`:"")}${line("Email",c.email?`<span class="mono" style="overflow-wrap:anywhere">${esc(c.email)}</span>`:"")}${line("Services",esc(c.services||""))}${line("Office",esc(c.address||""))}${line("Website",esc(c.website||""))}${line("Account",esc(c.account||""))}${c.notes?`<div class="muted">${esc(c.notes)}</div>`:""}<div class="row" style="margin-top:4px"><button class="btn sm" data-a="editContact" data-v="${esc(c._id)}">Edit</button><button class="btn sm danger" data-a="delContact" data-v="${esc(c._id)}">Delete</button></div></article>`).join("")}</div>`:`<div class="empty">${S.contacts.length?"No contacts match your search.":"No contacts yet. Add the vendors, inspectors and site colleagues you need to reach."}</div>`}</section>`;
+  ${list.length?`<div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))">${list.map(c=>`<article class="card" style="gap:6px"><div class="row sp"><h3 style="font-size:20px">${esc(c.company)}</h3>${c.type?`<span class="pill s-NO-DATA">${esc(c.type)}</span>`:""}</div>${c.name?`<div><b>${esc(c.name)}</b>${c.role?` <span class="muted">� ${esc(c.role)}</span>`:""}</div>`:""}${line("Phone",c.phone?`<span class="mono">${esc(c.phone)}</span>`:"")}${line("Mobile / after-hours",c.altPhone?`<span class="mono">${esc(c.altPhone)}</span>`:"")}${line("Email",c.email?`<span class="mono" style="overflow-wrap:anywhere">${esc(c.email)}</span>`:"")}${line("Services",esc(c.services||""))}${line("Office",esc(c.address||""))}${line("Website",esc(c.website||""))}${line("Account",esc(c.account||""))}${c.notes?`<div class="muted">${esc(c.notes)}</div>`:""}<div class="row" style="margin-top:4px"><button class="btn sm" data-a="editContact" data-v="${esc(c._id)}">Edit</button><button class="btn sm danger" data-a="delContact" data-v="${esc(c._id)}">Delete</button></div></article>`).join("")}</div>`:`<div class="empty">${S.contacts.length?"No contacts match your search.":"No contacts yet. Add the vendors, inspectors and site colleagues you need to reach."}</div>`}</section>`;
 }
 const vendorPhone=v=>{if(!v)return"";const c=S.contacts.find(x=>(x.company||"").toLowerCase()===String(v).toLowerCase());return c&&(c.phone||c.altPhone)?c.phone||c.altPhone:""};
 function csv(rows,cols){
@@ -711,8 +730,8 @@ function vSettings(){
 function vHistory(id){
   const it=allItems().find(x=>x.id===id);
   const sv=svcFor(id).sort(byDesc(s=>s.date||""));
-  $("#modalRoot").innerHTML=`<div class="overlay" id="ov"><div class="modal hist" role="dialog" aria-modal="true"><h2>${esc(it?it.name:id)}</h2><div class="mono muted">${esc(id)}${it&&it.src==="equipment"&&it.raw.baselineDate?" · earlier baseline service "+fmtS(it.raw.baselineDate):""}</div>
-  ${sv.length?`<ul>${sv.map((s,k)=>`<li><b>${fmtS(s.date)}</b>${k===0?' <span class="pill s-OK">MOST RECENT</span>':""} - ${esc(s.service)}<div class="muted">${esc([s.performedBy,s.vendor,s.runHours!==""&&s.runHours!=null?Number(s.runHours).toLocaleString()+" run hrs":"",s.notes].filter(Boolean).join(" · "))}</div></li>`).join("")}</ul>`:`<div class="empty">No services logged for this item yet.</div>`}
+  $("#modalRoot").innerHTML=`<div class="overlay" id="ov"><div class="modal hist" role="dialog" aria-modal="true"><h2>${esc(it?it.name:id)}</h2><div class="mono muted">${esc(id)}${it&&it.src==="equipment"&&it.raw.baselineDate?" � earlier baseline service "+fmtS(it.raw.baselineDate):""}</div>
+  ${sv.length?`<ul>${sv.map((s,k)=>`<li><b>${fmtS(s.date)}</b>${k===0?' <span class="pill s-OK">MOST RECENT</span>':""} - ${esc(s.service)}<div class="muted">${esc([s.performedBy,s.vendor,s.runHours!==""&&s.runHours!=null?Number(s.runHours).toLocaleString()+" run hrs":"",s.notes].filter(Boolean).join(" � "))}</div></li>`).join("")}</ul>`:`<div class="empty">No services logged for this item yet.</div>`}
   <div class="row sp"><button class="btn" id="hc">Close</button><button class="btn primary" id="hl">Log a service</button></div></div></div>`;
   $("#hc").onclick=closeModal;$("#ov").addEventListener("mousedown",e=>{if(e.target.id==="ov")closeModal()});
   $("#hl").onclick=()=>editRec("services",null,{date:iso(today()),itemId:id});
@@ -838,7 +857,8 @@ window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(TABS
   "saved": "2026-12-01T00:00:00.000Z",
   "meta": {
     "lastBackup": null,
-    "lastSaved": null
+    "lastSaved": null,
+    "sampleRevision": 2
   },
   "collections": {
     "equipment": [
@@ -883,6 +903,102 @@ window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(TABS
         "location": "Demo Bay C",
         "task": "Confirm maintenance schedule",
         "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-eq-AC-110",
+        "trackingId": "AC-110",
+        "name": "Shop Air Compressor",
+        "category": "Building Utilities / HVAC",
+        "location": "Utility Room",
+        "task": "Inspect intake and log condition",
+        "intervalDays": 60,
+        "baselineDate": "2026-10-21",
+        "vendor": "Demo Mechanical Services",
+        "performedBy": "External Contractor"
+      },
+      {
+        "_id": "sample-history-eq-BD-120",
+        "trackingId": "BD-120",
+        "name": "Mix Room Dust Collector",
+        "category": "Building Utilities / HVAC",
+        "location": "Demo Bay D",
+        "task": "Check filter differential pressure",
+        "intervalDays": 45,
+        "baselineDate": "2026-11-12",
+        "vendor": "",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-eq-WH-210",
+        "trackingId": "WH-210",
+        "name": "Parts Washer",
+        "category": "Shop / Work Machinery",
+        "location": "Workshop",
+        "task": "Clean strainer and inspect seals",
+        "intervalDays": 90,
+        "baselineDate": "2026-09-28",
+        "vendor": "",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-eq-TL-220",
+        "trackingId": "TL-220",
+        "name": "Toolroom Drill Press",
+        "category": "Shop / Work Machinery",
+        "location": "Workshop",
+        "task": "Inspect guards and belt condition",
+        "intervalDays": 120,
+        "baselineDate": "2026-10-08",
+        "vendor": "",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-eq-EX-310",
+        "trackingId": "EX-310",
+        "name": "Emergency Lighting Panel",
+        "category": "Life Safety & Compliance",
+        "location": "Demo Corridor",
+        "task": "Record a functional check",
+        "intervalDays": 30,
+        "baselineDate": "2026-11-23",
+        "vendor": "Demo Electrical Services",
+        "performedBy": "External Contractor"
+      },
+      {
+        "_id": "sample-history-eq-EL-320",
+        "trackingId": "EL-320",
+        "name": "Goods Lift",
+        "category": "Inspections (Fixed Date)",
+        "location": "Loading Bay",
+        "task": "Annual contractor inspection",
+        "intervalDays": 365,
+        "baselineDate": "2026-02-03",
+        "vendor": "Demo Lift Inspections",
+        "performedBy": "External Contractor"
+      },
+      {
+        "_id": "sample-history-eq-PS-410",
+        "trackingId": "PS-410",
+        "name": "Pressure Gauge Stand",
+        "category": "Calibrations",
+        "location": "Demo Lab",
+        "task": "Verify reference gauge calibration",
+        "intervalDays": 180,
+        "baselineDate": "2026-08-05",
+        "vendor": "Example Calibration Services",
+        "performedBy": "External Contractor"
+      },
+      {
+        "_id": "sample-history-eq-CW-420",
+        "trackingId": "CW-420",
+        "name": "Cooling Water Unit",
+        "category": "Building Utilities / HVAC",
+        "location": "Utility Room",
+        "task": "Inspect water loop and record alarm status",
+        "intervalDays": 90,
+        "baselineDate": "2026-08-15",
+        "vendor": "Demo Mechanical Services",
+        "performedBy": "External Contractor"
       }
     ],
     "pms": [
@@ -897,6 +1013,58 @@ window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(TABS
         "avgHoursPerDay": 5,
         "intervalHours": 100,
         "intervalDays": 90,
+        "performedBy": "Pilot Machine Operator/Tech"
+      },
+      {
+        "_id": "sample-history-pm-SB-02",
+        "pmId": "SB-02",
+        "machine": "Pilot Line A",
+        "task": "Inspect conveyor guides",
+        "baselineDate": "2026-11-06",
+        "baselineHours": 220,
+        "currentHours": 249,
+        "intervalHours": 80,
+        "intervalDays": 60,
+        "avgHoursPerDay": 5,
+        "performedBy": "Pilot Machine Operator/Tech"
+      },
+      {
+        "_id": "sample-history-pm-FH-01",
+        "pmId": "FH-01",
+        "machine": "Pilot Line B",
+        "task": "Record drive condition",
+        "baselineDate": "2026-10-22",
+        "baselineHours": 410,
+        "currentHours": 525,
+        "intervalHours": 100,
+        "intervalDays": 90,
+        "avgHoursPerDay": 6,
+        "performedBy": "Pilot Machine Operator/Tech"
+      },
+      {
+        "_id": "sample-history-pm-FH-02",
+        "pmId": "FH-02",
+        "machine": "Pilot Line B",
+        "task": "Inspect air preparation assembly",
+        "baselineDate": "2026-11-03",
+        "baselineHours": 455,
+        "currentHours": 525,
+        "intervalHours": 160,
+        "intervalDays": 120,
+        "avgHoursPerDay": 6,
+        "performedBy": "Pilot Machine Operator/Tech"
+      },
+      {
+        "_id": "sample-history-pm-LB-01",
+        "pmId": "LB-01",
+        "machine": "Pilot Line C",
+        "task": "Inspect guide rollers",
+        "baselineDate": "2026-10-29",
+        "baselineHours": 710,
+        "currentHours": 767,
+        "intervalHours": 120,
+        "intervalDays": 90,
+        "avgHoursPerDay": 4,
         "performedBy": "Pilot Machine Operator/Tech"
       }
     ],
@@ -914,6 +1082,285 @@ window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(TABS
         "date": "2026-11-20",
         "service": "Inspected pump assembly.",
         "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-AH-101-2026-03-04",
+        "itemId": "AH-101",
+        "date": "2026-03-04",
+        "service": "Replaced intake filter and recorded airflow.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-AH-101-2026-04-08",
+        "itemId": "AH-101",
+        "date": "2026-04-08",
+        "service": "Inspected filter housing and confirmed the latch was seated.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-AH-101-2026-06-11",
+        "itemId": "AH-101",
+        "date": "2026-06-11",
+        "service": "Replaced the filter after a high-differential reading.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-AH-101-2026-08-03",
+        "itemId": "AH-101",
+        "date": "2026-08-03",
+        "service": "Recorded the filter condition and cleaned the return grille.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-AH-101-2026-09-02",
+        "itemId": "AH-101",
+        "date": "2026-09-02",
+        "service": "Replaced intake filter and recorded the pressure reading.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-CP-201-2026-04-15",
+        "itemId": "CP-201",
+        "date": "2026-04-15",
+        "service": "Checked the mounting fasteners and logged pump noise.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-CP-201-2026-07-09",
+        "itemId": "CP-201",
+        "date": "2026-07-09",
+        "service": "Inspected the coupling guard and recorded vibration.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-CP-201-2026-11-06",
+        "itemId": "CP-201",
+        "date": "2026-11-06",
+        "service": "Secured a loose bracket and confirmed stable operation.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-AC-110-2026-04-22",
+        "itemId": "AC-110",
+        "date": "2026-04-22",
+        "service": "Reviewed intake restriction and logged run time.",
+        "performedBy": "External Contractor",
+        "vendor": "Demo Mechanical Services"
+      },
+      {
+        "_id": "sample-history-svc-AC-110-2026-07-20",
+        "itemId": "AC-110",
+        "date": "2026-07-20",
+        "service": "Completed scheduled inspection and checked the log.",
+        "performedBy": "External Contractor",
+        "vendor": "Demo Mechanical Services"
+      },
+      {
+        "_id": "sample-history-svc-AC-110-2026-10-21",
+        "itemId": "AC-110",
+        "date": "2026-10-21",
+        "service": "Inspected intake and recorded normal condition.",
+        "performedBy": "External Contractor",
+        "vendor": "Demo Mechanical Services"
+      },
+      {
+        "_id": "sample-history-svc-BD-120-2026-05-12",
+        "itemId": "BD-120",
+        "date": "2026-05-12",
+        "service": "Recorded filter differential pressure and checked the indicator.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-BD-120-2026-08-18",
+        "itemId": "BD-120",
+        "date": "2026-08-18",
+        "service": "Replaced loaded filters and logged the new reading.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-BD-120-2026-11-12",
+        "itemId": "BD-120",
+        "date": "2026-11-12",
+        "service": "Completed the scheduled filter condition check.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-WH-210-2026-04-03",
+        "itemId": "WH-210",
+        "date": "2026-04-03",
+        "service": "Cleared collected debris from the strainer.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-WH-210-2026-07-02",
+        "itemId": "WH-210",
+        "date": "2026-07-02",
+        "service": "Cleaned the strainer and logged the seal condition.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-WH-210-2026-09-28",
+        "itemId": "WH-210",
+        "date": "2026-09-28",
+        "service": "Cleaned the strainer and inspected the door seal.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-TL-220-2026-03-10",
+        "itemId": "TL-220",
+        "date": "2026-03-10",
+        "service": "Completed guard and belt condition check.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-TL-220-2026-06-11",
+        "itemId": "TL-220",
+        "date": "2026-06-11",
+        "service": "Verified the guard position and recorded belt condition.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-TL-220-2026-10-08",
+        "itemId": "TL-220",
+        "date": "2026-10-08",
+        "service": "Completed scheduled drill press inspection.",
+        "performedBy": "Site Maintenance"
+      },
+      {
+        "_id": "sample-history-svc-EX-310-2026-09-21",
+        "itemId": "EX-310",
+        "date": "2026-09-21",
+        "service": "Recorded the monthly functional check.",
+        "performedBy": "External Contractor",
+        "vendor": "Demo Electrical Services"
+      },
+      {
+        "_id": "sample-history-svc-EX-310-2026-10-22",
+        "itemId": "EX-310",
+        "date": "2026-10-22",
+        "service": "Completed the functional check and filed the result.",
+        "performedBy": "External Contractor",
+        "vendor": "Demo Electrical Services"
+      },
+      {
+        "_id": "sample-history-svc-EX-310-2026-11-23",
+        "itemId": "EX-310",
+        "date": "2026-11-23",
+        "service": "Completed functional check and recorded no faults.",
+        "performedBy": "External Contractor",
+        "vendor": "Demo Electrical Services"
+      },
+      {
+        "_id": "sample-history-svc-EL-320-2026-02-03",
+        "itemId": "EL-320",
+        "date": "2026-02-03",
+        "service": "Logged the annual inspection of the goods lift.",
+        "performedBy": "External Contractor",
+        "vendor": "Demo Lift Inspections"
+      },
+      {
+        "_id": "sample-history-svc-PS-410-2026-02-05",
+        "itemId": "PS-410",
+        "date": "2026-02-05",
+        "service": "Recorded the calibration result and updated the reference label.",
+        "performedBy": "External Contractor",
+        "vendor": "Example Calibration Services"
+      },
+      {
+        "_id": "sample-history-svc-PS-410-2026-08-05",
+        "itemId": "PS-410",
+        "date": "2026-08-05",
+        "service": "Logged reference gauge verification.",
+        "performedBy": "External Contractor",
+        "vendor": "Example Calibration Services"
+      },
+      {
+        "_id": "sample-history-svc-CW-420-2026-03-10",
+        "itemId": "CW-420",
+        "date": "2026-03-10",
+        "service": "Logged loop condition and recorded the alarm status.",
+        "performedBy": "External Contractor",
+        "vendor": "Demo Mechanical Services"
+      },
+      {
+        "_id": "sample-history-svc-CW-420-2026-06-08",
+        "itemId": "CW-420",
+        "date": "2026-06-08",
+        "service": "Completed a routine cooling loop inspection.",
+        "performedBy": "External Contractor",
+        "vendor": "Demo Mechanical Services"
+      },
+      {
+        "_id": "sample-history-svc-CW-420-2026-08-15",
+        "itemId": "CW-420",
+        "date": "2026-08-15",
+        "service": "Inspected the cooling loop and recorded normal status.",
+        "performedBy": "External Contractor",
+        "vendor": "Demo Mechanical Services"
+      },
+      {
+        "_id": "sample-history-svc-SB-02-2026-08-10",
+        "itemId": "SB-02",
+        "date": "2026-08-10",
+        "service": "Inspected conveyor guide wear.",
+        "performedBy": "Pilot Machine Operator/Tech",
+        "runHours": 175
+      },
+      {
+        "_id": "sample-history-svc-SB-02-2026-11-06",
+        "itemId": "SB-02",
+        "date": "2026-11-06",
+        "service": "Inspected conveyor guides and recorded run time.",
+        "performedBy": "Pilot Machine Operator/Tech",
+        "runHours": 220
+      },
+      {
+        "_id": "sample-history-svc-FH-01-2026-07-14",
+        "itemId": "FH-01",
+        "date": "2026-07-14",
+        "service": "Recorded drive condition and checked fasteners.",
+        "performedBy": "Pilot Machine Operator/Tech",
+        "runHours": 300
+      },
+      {
+        "_id": "sample-history-svc-FH-01-2026-10-22",
+        "itemId": "FH-01",
+        "date": "2026-10-22",
+        "service": "Completed drive condition check.",
+        "performedBy": "Pilot Machine Operator/Tech",
+        "runHours": 410
+      },
+      {
+        "_id": "sample-history-svc-FH-02-2026-08-12",
+        "itemId": "FH-02",
+        "date": "2026-08-12",
+        "service": "Logged air preparation condition.",
+        "performedBy": "Pilot Machine Operator/Tech",
+        "runHours": 350
+      },
+      {
+        "_id": "sample-history-svc-FH-02-2026-11-03",
+        "itemId": "FH-02",
+        "date": "2026-11-03",
+        "service": "Inspected air preparation assembly.",
+        "performedBy": "Pilot Machine Operator/Tech",
+        "runHours": 455
+      },
+      {
+        "_id": "sample-history-svc-LB-01-2026-08-06",
+        "itemId": "LB-01",
+        "date": "2026-08-06",
+        "service": "Checked guide rollers and recorded condition.",
+        "performedBy": "Pilot Machine Operator/Tech",
+        "runHours": 634
+      },
+      {
+        "_id": "sample-history-svc-LB-01-2026-10-29",
+        "itemId": "LB-01",
+        "date": "2026-10-29",
+        "service": "Logged the scheduled guide roller inspection.",
+        "performedBy": "Pilot Machine Operator/Tech",
+        "runHours": 710
       }
     ],
     "contractors": [
@@ -927,6 +1374,83 @@ window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(TABS
         "findings": "The sample scale passed the fictional check.",
         "followUp": "Y",
         "followUpDate": "2027-01-08"
+      },
+      {
+        "_id": "sample-history-visit-2026-02-03",
+        "date": "2026-02-03",
+        "company": "Demo Lift Inspections",
+        "equipment": "Goods Lift",
+        "type": "Inspection",
+        "scope": "Inspection visit for Goods Lift",
+        "findings": "Annual inspection log filed.",
+        "followUp": "N",
+        "followUpDate": ""
+      },
+      {
+        "_id": "sample-history-visit-2026-04-22",
+        "date": "2026-04-22",
+        "company": "Demo Mechanical Services",
+        "equipment": "Shop Air Compressor",
+        "type": "Preventive Maintenance",
+        "scope": "Preventive Maintenance visit for Shop Air Compressor",
+        "findings": "Intake inspected and findings recorded.",
+        "followUp": "N",
+        "followUpDate": ""
+      },
+      {
+        "_id": "sample-history-visit-2026-08-05",
+        "date": "2026-08-05",
+        "company": "Example Calibration Services",
+        "equipment": "Pressure Gauge Stand",
+        "type": "Inspection",
+        "scope": "Inspection visit for Pressure Gauge Stand",
+        "findings": "Calibration verification complete.",
+        "followUp": "N",
+        "followUpDate": ""
+      },
+      {
+        "_id": "sample-history-visit-2026-08-15",
+        "date": "2026-08-15",
+        "company": "Demo Mechanical Services",
+        "equipment": "Cooling Water Unit",
+        "type": "Preventive Maintenance",
+        "scope": "Preventive Maintenance visit for Cooling Water Unit",
+        "findings": "Routine cooling loop check complete.",
+        "followUp": "N",
+        "followUpDate": ""
+      },
+      {
+        "_id": "sample-history-visit-2026-10-24",
+        "date": "2026-10-24",
+        "company": "Demo Electrical Services",
+        "equipment": "Emergency Lighting Panel",
+        "type": "Repair",
+        "scope": "Repair visit for Emergency Lighting Panel",
+        "findings": "Intermittent indicator checked.",
+        "followUp": "N",
+        "followUpDate": ""
+      },
+      {
+        "_id": "sample-history-visit-2026-11-23",
+        "date": "2026-11-23",
+        "company": "Demo Electrical Services",
+        "equipment": "Emergency Lighting Panel",
+        "type": "Inspection",
+        "scope": "Inspection visit for Emergency Lighting Panel",
+        "findings": "Function check logged. Schedule the next visit.",
+        "followUp": "Y",
+        "followUpDate": "2026-12-23"
+      },
+      {
+        "_id": "sample-history-visit-2026-11-27",
+        "date": "2026-11-27",
+        "company": "Demo Mechanical Services",
+        "equipment": "Cooling Water Unit",
+        "type": "Other",
+        "scope": "Other visit for Cooling Water Unit",
+        "findings": "Initial review of alert history. Return visit requested.",
+        "followUp": "Y",
+        "followUpDate": "2026-12-10"
       }
     ],
     "issues": [
@@ -951,6 +1475,107 @@ window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(TABS
         "type": "Mechanical failure",
         "status": "Closed",
         "dateClosed": "2026-11-06"
+      },
+      {
+        "_id": "sample-history-issue-AH-101-2026-06-11",
+        "trackingId": "AH-101",
+        "equipment": "Training Air Handler",
+        "dateReported": "2026-06-11",
+        "problem": "Airflow below the usual range.",
+        "type": "Blockage / buildup",
+        "status": "Closed",
+        "dateClosed": "2026-06-11",
+        "rootCause": "Loaded filter.",
+        "fix": "Logged a filter replacement.",
+        "fixedBy": "Demo technician"
+      },
+      {
+        "_id": "sample-history-issue-AH-101-2026-09-02",
+        "trackingId": "AH-101",
+        "equipment": "Training Air Handler",
+        "dateReported": "2026-09-02",
+        "problem": "Intermittent low airflow at startup.",
+        "type": "Mechanical failure",
+        "status": "Closed",
+        "dateClosed": "2026-09-02",
+        "rootCause": "Filter frame had loosened.",
+        "fix": "Secured the frame and verified airflow.",
+        "fixedBy": "Demo technician"
+      },
+      {
+        "_id": "sample-history-issue-BD-120-2026-08-18",
+        "trackingId": "BD-120",
+        "equipment": "Mix Room Dust Collector",
+        "dateReported": "2026-08-18",
+        "problem": "Differential pressure indicator above its usual range.",
+        "type": "Blockage / buildup",
+        "status": "Closed",
+        "dateClosed": "2026-08-18",
+        "rootCause": "Filter media loaded.",
+        "fix": "Replaced filters and recorded baseline reading.",
+        "fixedBy": "Demo technician"
+      },
+      {
+        "_id": "sample-history-issue-CW-420-2026-11-18",
+        "trackingId": "CW-420",
+        "equipment": "Cooling Water Unit",
+        "dateReported": "2026-11-18",
+        "problem": "Intermittent low-flow alert during startup.",
+        "type": "Sensor / instrument",
+        "status": "In Progress",
+        "dateClosed": "",
+        "rootCause": "",
+        "fix": ""
+      },
+      {
+        "_id": "sample-history-issue-WH-210-2026-11-07",
+        "trackingId": "WH-210",
+        "equipment": "Parts Washer",
+        "dateReported": "2026-11-07",
+        "problem": "Moisture observed at the lower door edge.",
+        "type": "Leak",
+        "status": "Open",
+        "dateClosed": "",
+        "rootCause": "",
+        "fix": ""
+      },
+      {
+        "_id": "sample-history-issue-EX-310-2026-10-22",
+        "trackingId": "EX-310",
+        "equipment": "Emergency Lighting Panel",
+        "dateReported": "2026-10-22",
+        "problem": "Panel indicator flickered during a check.",
+        "type": "Power / electrical",
+        "status": "Closed",
+        "dateClosed": "2026-10-24",
+        "rootCause": "Indicator connection was intermittent.",
+        "fix": "Logged the contractor follow-up.",
+        "fixedBy": "Demo technician"
+      },
+      {
+        "_id": "sample-history-issue-FH-01-2026-10-22",
+        "trackingId": "FH-01",
+        "equipment": "Pilot Line B",
+        "dateReported": "2026-10-22",
+        "problem": "Unusual noise reported near the drive.",
+        "type": "Mechanical failure",
+        "status": "Closed",
+        "dateClosed": "2026-10-23",
+        "rootCause": "Loose access panel.",
+        "fix": "Secured panel and checked operation.",
+        "fixedBy": "Demo technician"
+      },
+      {
+        "_id": "sample-history-issue-TL-220-2026-11-28",
+        "trackingId": "TL-220",
+        "equipment": "Toolroom Drill Press",
+        "dateReported": "2026-11-28",
+        "problem": "Guard position needs confirmation before next use.",
+        "type": "Mechanical failure",
+        "status": "Open",
+        "dateClosed": "",
+        "rootCause": "",
+        "fix": ""
       }
     ],
     "contacts": [
@@ -961,6 +1586,46 @@ window.addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(TABS
         "name": "Demo service desk",
         "role": "Scheduling",
         "services": "Training calibration visits"
+      },
+      {
+        "_id": "sample-history-contact-mechanical",
+        "company": "Demo Mechanical Services",
+        "name": "Demo service desk",
+        "role": "Scheduling",
+        "services": "Training utility equipment service",
+        "type": "Vendor / Contractor"
+      },
+      {
+        "_id": "sample-history-contact-electrical",
+        "company": "Demo Electrical Services",
+        "name": "Demo service desk",
+        "role": "Dispatch",
+        "services": "Training electrical inspection and service",
+        "type": "Vendor / Contractor"
+      },
+      {
+        "_id": "sample-history-contact-lift",
+        "company": "Demo Lift Inspections",
+        "name": "Demo service desk",
+        "role": "Scheduling",
+        "services": "Training lift inspections",
+        "type": "Vendor / Contractor"
+      },
+      {
+        "_id": "sample-history-contact-filters",
+        "company": "Demo Filter Supply",
+        "name": "Demo service desk",
+        "role": "Sales",
+        "services": "Training filter and consumable orders",
+        "type": "Vendor / Contractor"
+      },
+      {
+        "_id": "sample-history-contact-site",
+        "company": "Training Facility",
+        "name": "Demo service desk",
+        "role": "Maintenance coordinator",
+        "services": "Training maintenance follow-up",
+        "type": "Site Internal"
       }
     ],
     "settings": [

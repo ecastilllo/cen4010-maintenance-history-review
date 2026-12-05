@@ -1,0 +1,16 @@
+# Validation evidence
+
+Run `node --test tracker.test.mjs` with Node.js 24. Tests use a fixed December 4, 2026 date for due-status assertions.
+
+| ID | Scenario | Expected and observed result |
+|---|---|---|
+| T1 | Parse the artifact and inspect public fixtures | Script parses. Fixture identifiers and source checks pass. |
+| T2 | Log a dated service for the overdue air handler | October 31 becomes January 3, exactly 30 days after the service date. Status becomes `DUE SOON`. |
+| T3 | Evaluate a fixed date and an asset without a valid schedule | The scale uses the fixed date. The standby fan shows `NO DATA`. |
+| T4 | Compare calendar and runtime inputs | The earlier runtime forecast wins. Missing hours fall back to calendar and exceeded hours mark the task overdue. |
+| T5 | Export CSV containing punctuation and a line break | Fields are correctly delimited and internal quotes are doubled. |
+| T6 | Run the published maintenance workflow in a browser | The service advances the air handler's deadline and survives reload. Missing schedule data is displayed and invalid warning windows are rejected. |
+| T7 | Check expanded sample history | All linked service and issue records reference fixture assets. The dataset contains open and closed issues and contractor follow-ups. |
+| T8 | Upgrade an existing browser demo | Adds the sample history once, preserves edits and warning windows, and leaves a linked-file snapshot intact. |
+
+T1-T5 and T7-T8 are automated. T6 is a manual browser walkthrough and can be repeated from the README. Live dates and statuses reflect the current browser date. Testing used fictional data. Shared-file concurrency and production outcomes were outside the validation.

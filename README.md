@@ -2,6 +2,8 @@
 
 CEN 4010 final project based on Eduardo Castillo's existing Claude artifact. It brings preventive maintenance schedules, service history, issue follow-up, and contractor records into one browser interface. This release includes fictional records for a training facility.
 
+The sample history spans February-November 2026 and includes 12 facility assets, 5 pilot maintenance tasks, 39 service events, 10 issues, 8 contractor visits, and 6 contacts.
+
 [Open the running tracker](https://ecastilllo.github.io/cen4010-maintenance-history-review/) � [Source repository](https://github.com/ecastilllo/cen4010-maintenance-history-review)
 
 ## Run locally
@@ -25,10 +27,10 @@ cd cen4010-maintenance-history-review
 
 `index.html` contains the original artifact's interface, scheduling rules, storage adapter, and an embedded fictional JSON dataset. Forms update collections of equipment, pilot maintenance tasks, service events, issues, visits, or contacts. Scheduling uses the last service date, fixed dates, or projected runtime. The dashboard and calendar display computed status; the maintenance user remains responsible for recording or confirming completed work.
 
-The browser loads its cached dataset first, then falls back to the embedded fixtures. IndexedDB saves edits locally. A user-authorized JSON file or backup folder provides optional export or file-backed storage. Origin storage is isolated to this course demo; a linked file can replace browser state according to the artifact's reconciliation rules. Use fictional data and backups with the public demo.
+The browser loads its cached dataset first, then falls back to the embedded fixtures. IndexedDB saves edits locally. Existing browser-only demo sessions receive the expanded sample history once, preserving original records and settings. A user-authorized JSON file or backup folder provides optional export or file-backed storage. A linked file can replace browser state according to the artifact's reconciliation rules. Use fictional data and backups with the public demo.
 
 Claude assisted the original design and implementation. Codex traced the existing workflows, produced the redacted edition, and added assignment validation and documentation. The running tracker uses deterministic scheduling logic. It has no runtime model service or account requirement.
 
 ## Test and limitations
 
-Run `node --test tracker.test.mjs` with Node.js 24. The suite checks fixture redaction, date and runtime precedence, missing data, and CSV formatting. The walkthrough above exercises browser interactions and persistence. Scheduled dates depend on the browser's current date. The demo does not simulate multiple users writing to the same external file. Browser permissions and file API support vary. A due status is a planning aid and does not attest that work was completed.
+Run `node --test tracker.test.mjs` with Node.js 24. The suite checks fixture redaction and references, date and runtime precedence, missing data, CSV formatting, and one-time fixture expansion. See [validation evidence](VALIDATION.md) for expected outcomes and observed results. Scheduled dates depend on the browser's current date. The demo does not simulate multiple users writing to the same external file. Browser permissions and file API support vary. A due status is a planning aid and does not attest that work was completed.
