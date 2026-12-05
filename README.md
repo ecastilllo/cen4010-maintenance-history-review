@@ -15,7 +15,7 @@ cd cen4010-maintenance-history-review
 
 ## Demonstrate the maintenance workflow
 
-1. From **Dashboard**, find **Training Air Handler** (`AH-101`) under **Needs attention**. The initial fictional record uses a 30-day interval and has an overdue status. Use **Equipment** to find the asset if you have already logged service.
+1. From **Dashboard**, find **Training Air Handler** (`AH-101`) under **Next 15 due**. The initial fictional record uses a 30-day interval and has an overdue status. Open **Equipment**, expand **Building Utilities / HVAC**, and find the same asset under **Needs attention**.
 2. Select **Log service**, enter the completed work, and save. The tracker records the service date and moves the next date to 30 days after the latest recorded service. Open the equipment record or **Service Log** to see the result. Refresh to verify the record stays available in the same browser.
 3. Find **Standby Exhaust Fan** (`FN-401`) in **Equipment** to show **NO DATA** when scheduling inputs are missing. Open **Pilot Machines** to see a runtime-based task and the selected due-date basis.
 4. In **Settings & Export**, enter an upcoming warning window smaller than the due-soon window. The settings form rejects it. Restore the defaults of 30 and 60 days afterward.
