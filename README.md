@@ -1,44 +1,34 @@
-# Maintenance History Review
+# R&D Maintenance Tracker
 
-A CEN 4010 prototype based on the equipment and issue-history workflow in an existing R&D maintenance tracker. A maintenance reviewer enters a symptom for one asset, sees ranked historical incidents and their recorded findings, and decides whether a candidate is relevant.
+CEN 4010 final project based on Eduardo Castillo's existing Claude artifact. It brings preventive maintenance schedules, service history, issue follow-up, and contractor records into one browser interface. This release includes fictional records for a training facility.
 
-## Setup and run
+[Open the running tracker](https://ecastilllo.github.io/cen4010-maintenance-history-review/) � [Source repository](https://github.com/ecastilllo/cen4010-maintenance-history-review)
 
-Install Node.js 24 and open a terminal in this directory. The prototype uses built-in Node modules and needs no package installation, API key, or environment configuration.
+## Run locally
 
-```sh
-node build.mjs
-```
-
-Open `demo.html` in a browser. The build produces a self-contained file that works offline.
-
-## Demonstration
-
-| Equipment | Symptom | Observed outcome to look for |
-|---|---|---|
-| Air Handler A | Intermittent airflow and a rattling noise | `ISS-101` appears first with its date, matching terms, and recorded finding. Select **Mark relevant**, then **Dismiss** to see the review state change. |
-| Air Handler A | Airflow | The app reports that the evidence is weak and prompts for details or maintenance-lead review. |
-| Exhaust Fan | Intermittent airflow | The app reports that the asset has no incident history and requests maintenance-lead review. |
-| Air Handler A | and the | The app asks for descriptive symptom words. |
-
-## Architecture and data
-
-The browser passes the equipment ID and symptom to an in-memory search module. The module weights symptom terms using term frequency-inverse document frequency (TF-IDF), filters to the selected asset, ranks candidates by cosine similarity, and returns at most three records. A candidate needs at least two shared terms and a similarity score of 0.25. The result exposes the historical record ID and shared terms for review. The criteria are prototype defaults tested with the included examples.
-
-`history.mjs` contains fictional equipment and incidents. Review decisions apply to the current screen and reset with a new input or a reload. The search executes in the browser. Keep real maintenance data, backups, credentials, and internal links out of this project.
-
-## Tests
+Download the source or clone the repository and open `index.html` in a browser. The tracker has no build step, service, package installation, or API key. Chrome or Edge is recommended for the linked JSON file and backup-folder controls. The hosted version is the easiest way to use a stable browser origin for IndexedDB.
 
 ```sh
-node --test
+git clone https://github.com/ecastilllo/cen4010-maintenance-history-review.git
+cd cen4010-maintenance-history-review
 ```
 
-The tests cover candidate ranking, source traceability, equipment isolation, weak or absent history, invalid input, and review authority. The built-demo test runs the bundled interface script against a simulated DOM. Use the demonstration table for browser checks.
+## Demonstrate the maintenance workflow
 
-## Scope and limitations
+1. From **Dashboard**, find **Training Air Handler** (`AH-101`) under **Needs attention**. The initial fictional record uses a 30-day interval and has an overdue status. Use **Equipment** to find the asset if you have already logged service.
+2. Select **Log service**, enter the completed work, and save. The tracker records the service date and moves the next date to 30 days after the latest recorded service. Open the equipment record or **Service Log** to see the result. Refresh to verify the record stays available in the same browser.
+3. Find **Standby Exhaust Fan** (`FN-401`) in **Equipment** to show **NO DATA** when scheduling inputs are missing. Open **Pilot Machines** to see a runtime-based task and the selected due-date basis.
+4. In **Settings & Export**, enter an upcoming warning window smaller than the due-soon window. The settings form rejects it. Restore the defaults of 30 and 60 days afterward.
+5. Optional for the walkthrough. Open **Issues** and review the fictional open air-handler issue. Use the closure form to enter a fix and date before marking it closed.
 
-The demo focuses on incident retrieval and review. TF-IDF relies on shared words, so paraphrasing and a small history can produce missed matches. The example cases establish behavior on fictional data. Operations testing would be needed to measure match quality or time savings. Historical actions appear as source evidence. A maintenance lead remains responsible for diagnosis and work decisions.
+## Architecture and implementation
 
-## Contributing
+`index.html` contains the original artifact's interface, scheduling rules, storage adapter, and an embedded fictional JSON dataset. Forms update collections of equipment, pilot maintenance tasks, service events, issues, visits, or contacts. Scheduling uses the last service date, fixed dates, or projected runtime. The dashboard and calendar display computed status; the maintenance user remains responsible for recording or confirming completed work.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for fixture, review, and validation guidance. The source is available under the [MIT License](LICENSE).
+The browser loads its cached dataset first, then falls back to the embedded fixtures. IndexedDB saves edits locally. A user-authorized JSON file or backup folder provides optional export or file-backed storage. Origin storage is isolated to this course demo; a linked file can replace browser state according to the artifact's reconciliation rules. Use fictional data and backups with the public demo.
+
+Claude assisted the original design and implementation. Codex traced the existing workflows, produced the redacted edition, and added assignment validation and documentation. The running tracker uses deterministic scheduling logic. It has no runtime model service or account requirement.
+
+## Test and limitations
+
+Run `node --test tracker.test.mjs` with Node.js 24. The suite checks fixture redaction, date and runtime precedence, missing data, and CSV formatting. The walkthrough above exercises browser interactions and persistence. Scheduled dates depend on the browser's current date. The demo does not simulate multiple users writing to the same external file. Browser permissions and file API support vary. A due status is a planning aid and does not attest that work was completed.
