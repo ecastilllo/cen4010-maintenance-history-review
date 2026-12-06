@@ -26,6 +26,8 @@ You can also choose up to ten local `.txt` or plain-text `.eml` exports, each at
 
 ## Demonstrate the maintenance workflow
 
+In **Service Log**, use **Search service records** to find a service by asset ID, asset name, report title, or filename. After approving the sample cooling-loop service, try `CW-420`, `cooling-loop-service.txt`, or `CW-420 cooling loop`. Words can be combined in any order. Search also covers the work description, vendor, and notes and respects the selected filters. Manual entries can have an optional report name. For existing entries with a documentation link, the tracker also searches its filename.
+
 1. From **Dashboard**, find **Training Air Handler** (`AH-101`) under **Next 15 due**. The initial fictional record uses a 30-day interval and has an overdue status. Open **Equipment**, expand **Building Utilities / HVAC**, and find the same asset under **Needs attention**.
 2. Select **Log service**, enter the completed work, and save. The tracker records the service date and moves the next date to 30 days after the latest recorded service. Open the equipment record or **Service Log** to see the result. Refresh to verify the record stays available in the same browser.
 3. Find **Standby Exhaust Fan** (`FN-401`) in **Equipment** to show **NO DATA** when scheduling inputs are missing. Open **Pilot Machines** to see a runtime-based task and the selected due-date basis.

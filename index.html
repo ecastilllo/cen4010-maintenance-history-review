@@ -437,7 +437,7 @@ const F={
     {key:"itemId",label:"Item",type:"select",req:true,options:allItems().map(i=>[i.id,i.id+" - "+i.name])},
     {key:"service",label:"Service performed",req:true,wide:true},{key:"performedBy",label:"Performed by",type:"select",options:BY},
     {key:"vendor",label:"Vendor / contractor"},{key:"runHours",label:"Run hours at service (pilot PMs)",type:"number"},
-    {key:"docLink",label:"Documentation / form link"},{key:"notes",label:"Notes",type:"textarea"}],
+    {key:"reportName",label:"Service report name (optional)"},{key:"docLink",label:"Documentation / form link"},{key:"notes",label:"Notes",type:"textarea"}],
   contractors:()=>[
     {key:"date",label:"Date",type:"date",req:true},{key:"dateNote",label:"Date note (e.g. approximate)"},
     {key:"company",label:"Company",req:true},{key:"contact",label:"Contact / phone"},
@@ -594,13 +594,36 @@ function svcRow(s,extra){return`<tr><td>${fmtS(s.date)}</td><td class="mono">${e
 let svcF={cat:"",vendor:"",year:"",by:""},svcOver=false;
 const isExt=s=>/external|contract/i.test(s.performedBy||"")||(!s.performedBy&&!!s.vendor);
 function svcDoc(s){const l=(s.docLink||"").trim();if(!l)return"";const h=/^https?:/i.test(l)?l:"file:///"+l.replace(/\\/g,"/");return`<a class="btn sm" href="${esc(h)}" target="_blank" rel="noopener" title="${esc(l)}">Doc</a>`}
+function serviceReportNames(service){
+  let path=String(service.docLink||"").trim();
+  if(/^(https?|file):/i.test(path)){
+    try{ path=new URL(path).pathname; }catch{ path=""; }
+  }
+  let filename=path.split(/[\\/]/).pop();
+  try{ filename=decodeURIComponent(filename); }catch{ /* Keep a literal percent sign in a filename. */ }
+  const names=[service.reportName,service.intakeSource?.title,filename];
+  return [...new Set(names.map(name=>String(name||"").trim()).filter(Boolean))];
+}
+function normalizeServiceSearch(value){
+  return value.toLowerCase().replace(/[-_.]+/g," ").trim();
+}
+function serviceMatchesSearch(service,terms){
+  if(!terms.length)return true;
+  const fields=[service.itemId,service._assetName,...service._reports,service.service,service.vendor,service.notes];
+  const text=normalizeServiceSearch(fields.join(" "));
+  return terms.every(term=>text.includes(term));
+}
 function vService(){
-  const items=allItems(),catOf={};items.forEach(i=>catOf[i.id]=i.cat);
-  const all=S.services.map(s=>Object.assign({},s,{_cat:catOf[s.itemId]||"Other"}));
-  const q=svcQ.toLowerCase(),yr=String(today().getFullYear());
+  const items=allItems(),assets=new Map(items.map(item=>[item.id,item]));
+  const all=S.services.map(s=>{
+    const asset=assets.get(s.itemId);
+    return {...s,_cat:asset?.cat||"Other",_assetName:asset?.name||"Unknown item",_reports:serviceReportNames(s)};
+  });
+  const terms=normalizeServiceSearch(svcQ).split(/\s+/).filter(Boolean);
+  const yr=String(today().getFullYear());
   const years=[...new Set(all.map(s=>(s.date||"").slice(0,4)).filter(Boolean))].sort().reverse();
   const vname={};all.forEach(s=>{const v=(s.vendor||"").trim(),k=vkey(v);if(k&&(!vname[k]||v.length>vname[k].length))vname[k]=v});const vendors=Object.keys(vname).sort((a,b)=>vname[a].localeCompare(vname[b]));
-  const list=all.filter(s=>(!q||(s.itemId+" "+itemName(s.itemId)+" "+s.service+" "+(s.vendor||"")+" "+(s.notes||"")).toLowerCase().includes(q))&&(!svcF.cat||s._cat===svcF.cat)&&(!svcF.vendor||vkey(s.vendor)===svcF.vendor)&&(!svcF.year||(s.date||"").startsWith(svcF.year))&&(!svcF.by||(svcF.by==="ext"?isExt(s):!isExt(s)))).sort(byDesc(s=>s.date||""));
+  const list=all.filter(s=>serviceMatchesSearch(s,terms)&&(!svcF.cat||s._cat===svcF.cat)&&(!svcF.vendor||vkey(s.vendor)===svcF.vendor)&&(!svcF.year||(s.date||"").startsWith(svcF.year))&&(!svcF.by||(svcF.by==="ext"?isExt(s):!isExt(s)))).sort(byDesc(s=>s.date||""));
   /* summary (always on the full log) */
   const thisYr=all.filter(s=>(s.date||"").startsWith(yr)),ext=thisYr.filter(isExt).length;
   const vc={};thisYr.forEach(s=>{const k=vkey(s.vendor);if(k)vc[vname[k]]=(vc[vname[k]]||0)+1});
@@ -617,7 +640,7 @@ function vService(){
   </section>`;
   /* timeline grouped by month; collapse bulk calibrations (same date, vendor and service, 3+ items) */
   const months={};list.forEach(s=>{const m=(s.date||"").slice(0,7)||"undated";(months[m]=months[m]||[]).push(s)});
-  const row=(s,cls)=>`<tr${cls?` class="${cls}"`:""}><td>${fmtS(s.date)}</td><td class="mono">${esc(s.itemId)}</td><td>${esc(itemName(s.itemId))}<div class="muted">${esc(s._cat)}</div></td><td>${esc(s.service||"")}${s.notes?`<div class="muted">${esc(s.notes)}</div>`:""}</td><td>${s.vendor?`<button class="tog" data-a="vGoV" data-v="${esc(vkey(s.vendor))}">${esc(s.vendor)}</button>`:""}<div class="muted">${esc(s.performedBy||"")}</div></td><td class="num">${s.runHours===""||s.runHours==null?"":Number(s.runHours).toLocaleString()}</td><td class="row" style="flex-wrap:nowrap">${svcDoc(s)}<button class="btn sm" data-a="editSvc" data-v="${esc(s._id)}">Edit</button><button class="btn sm danger" data-a="delSvc" data-v="${esc(s._id)}">Delete</button></td></tr>`;
+  const row=(s,cls)=>`<tr${cls?` class="${cls}"`:""}><td>${fmtS(s.date)}</td><td class="mono">${esc(s.itemId)}</td><td>${esc(s._assetName)}<div class="muted">${esc(s._cat)}</div></td><td>${esc(s.service||"")}${s._reports.map(name=>`<div class="muted">Report: ${esc(name)}</div>`).join("")}${s.notes?`<div class="muted">${esc(s.notes)}</div>`:""}</td><td>${s.vendor?`<button class="tog" data-a="vGoV" data-v="${esc(vkey(s.vendor))}">${esc(s.vendor)}</button>`:""}<div class="muted">${esc(s.performedBy||"")}</div></td><td class="num">${s.runHours===""||s.runHours==null?"":Number(s.runHours).toLocaleString()}</td><td class="row" style="flex-wrap:nowrap">${svcDoc(s)}<button class="btn sm" data-a="editSvc" data-v="${esc(s._id)}">Edit</button><button class="btn sm danger" data-a="delSvc" data-v="${esc(s._id)}">Delete</button></td></tr>`;
   let body="";
   Object.keys(months).sort().reverse().forEach(m=>{
     const arr=months[m],label=m==="undated"?"Undated":new Date(m+"-01T12:00:00").toLocaleDateString("en-US",{month:"long",year:"numeric"}).toUpperCase();
@@ -626,14 +649,14 @@ function vService(){
     const done=new Set();
     arr.forEach(s=>{
       const k="cal|"+s.date+"|"+(s.vendor||"")+"|"+(s.service||"");
-      if(s._cat==="Calibrations"&&gk[k].length>=3){
+      if(!terms.length&&s._cat==="Calibrations"&&gk[k].length>=3){
         if(done.has(k))return;done.add(k);const g=gk[k],open=expanded.has(k);
         body+=`<tr><td>${fmtS(s.date)}</td><td class="mono">${g.length} items</td><td><b>${esc(s.service||"Calibration")}</b><div class="muted">Calibrations</div></td><td><button class="tog" data-a="toggle" data-v="${esc(k)}">${open?"▾ hide":"▸ show"} ${g.length} entries</button></td><td>${s.vendor?`<button class="tog" data-a="vGoV" data-v="${esc(vkey(s.vendor))}">${esc(s.vendor)}</button>`:""}</td><td></td><td></td></tr>`;
         if(open)g.forEach(x=>{body+=row(x,"grp")});
       } else body+=row(s);
     });
   });
-  const flt=`<div class="row filters"><input id="svcQ" type="search" placeholder="Search item, service, vendor, notes" value="${esc(svcQ)}">
+  const flt=`<label for="svcQ">Search service records</label><input id="svcQ" type="search" placeholder="Asset ID, asset name, or report name" value="${esc(svcQ)}"><div class="row filters">
     <select id="svcC"><option value="">All categories</option>${CATS.map(c=>`<option${svcF.cat===c?" selected":""}>${esc(c)}</option>`).join("")}</select>
     <select id="svcV"><option value="">All vendors</option>${vendors.map(c=>`<option value="${esc(c)}"${svcF.vendor===c?" selected":""}>${esc(vname[c])}</option>`).join("")}</select>
     <select id="svcY"><option value="">All years</option>${years.map(c=>`<option${svcF.year===c?" selected":""}>${c}</option>`).join("")}</select>

@@ -10,6 +10,28 @@ const seed = JSON.parse(html.match(/<script type="application\/json" id="seed">(
 const beforeStore = application.split('/* ---------- local storage layer')[0];
 const csv = application.match(/function csv\(rows,cols\)\{[\s\S]*?\n\}/)[0];
 
+test('T13 service search matches assets, report titles and filenames across old and imported records', () => {
+  const helpers = application.slice(application.indexOf('function serviceReportNames('), application.indexOf('function vService('));
+  const search = runInNewContext(helpers + '\n;({serviceReportNames, normalizeServiceSearch, serviceMatchesSearch})', {URL});
+  const legacy = {...seed.collections.services[0], _assetName: 'Training Air Handler'};
+  const imported = {...legacy, intakeSource: {title: '02-filter_check.txt'}, reportName: 'Quarterly visit',
+    docLink: 'https://example.org/reports/Air%20Balance.pdf?download=1#page=2'};
+  function matches(record, query) {
+    const terms = search.normalizeServiceSearch(query).split(/\s+/).filter(Boolean);
+    return search.serviceMatchesSearch({...record, _reports: search.serviceReportNames(record)}, terms);
+  }
+  assert.deepEqual(Array.from(search.serviceReportNames(imported)), ['Quarterly visit', '02-filter_check.txt', 'Air Balance.pdf']);
+  assert.ok(matches(imported, 'BALANCE AH-101'));
+  assert.ok(matches(imported, 'filter check handler'));
+  assert.ok(matches(imported, 'quarterly visit'));
+  assert.ok(matches(legacy, 'Air Handler'));
+  assert.ok(matches(legacy, 'intake filter'));
+  assert.ok(matches(legacy, ' '));
+  assert.ok(!matches(legacy, 'quarterly visit'));
+  assert.ok(!matches(imported, 'AH-101 unrelated'));
+  assert.deepEqual(Array.from(search.serviceReportNames({docLink: 'reports\\45% load.pdf'})), ['45% load.pdf']);
+});
+
 class DemoDate extends Date {
   constructor(...parts) {
     if (parts.length) super(...parts);
